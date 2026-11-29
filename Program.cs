@@ -12,8 +12,10 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents(options =>
     {
-        options.PersistedCircuitInMemoryMaxRetained = 1_000;
-        options.PersistedCircuitInMemoryRetentionPeriod = TimeSpan.FromHours(2);
+        options.DisconnectedCircuitMaxRetained = 32;
+        options.DisconnectedCircuitRetentionPeriod = TimeSpan.FromMinutes(2);
+        options.PersistedCircuitInMemoryMaxRetained = 64;
+        options.PersistedCircuitInMemoryRetentionPeriod = TimeSpan.FromMinutes(10);
     });
 builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
 builder.Services.AddSingleton<TerminalTelemetry>();
@@ -63,6 +65,27 @@ telemetry.WithMetrics(metering =>
 
 var app = builder.Build();
 var terminalTelemetry = app.Services.GetRequiredService<TerminalTelemetry>();
+
+// Fallback behind the trusted tunnel; the preferred redirect is at the edge.
+var publicHttpsRedirectHost = builder.Configuration["PublicHttpsRedirectHost"];
+if (!string.IsNullOrWhiteSpace(publicHttpsRedirectHost))
+{
+    app.Use(async (context, next) =>
+    {
+        var request = context.Request;
+        if (!request.IsHttps
+            && request.Host.Host.Equals(publicHttpsRedirectHost, StringComparison.OrdinalIgnoreCase)
+            && request.Path != "/healthz")
+        {
+            context.Response.Redirect(
+                $"https://{publicHttpsRedirectHost}{request.PathBase.ToUriComponent()}{request.Path.ToUriComponent()}{request.QueryString}",
+                permanent: true, preserveMethod: true);
+            return;
+        }
+
+        await next(context);
+    });
+}
 
 if (!app.Environment.IsDevelopment())
 {

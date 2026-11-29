@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
@@ -24,6 +25,22 @@ public sealed class ApplicationTests : IClassFixture<WebApplicationFactory<Progr
     }
 
     [Fact]
+    public async Task PublicHttpsFallback_RedirectsBeforePlainTextRendering()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("PublicHttpsRedirectHost", "terminal.tommyb.dev"));
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://terminal.tommyb.dev/?cmd=help%20grep");
+        request.Headers.Accept.ParseAdd("text/plain");
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.PermanentRedirect, response.StatusCode);
+        Assert.Equal("https://terminal.tommyb.dev/?cmd=help%20grep", response.Headers.Location?.OriginalString);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("https://terminal.tommyb.dev/")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.GetAsync("http://terminal.tommyb.dev/healthz")).StatusCode);
+    }
+
+    [Fact]
     public async Task HomePage_RendersTerminalInterface()
     {
         var response = await _client.GetAsync("/");
@@ -31,6 +48,7 @@ public sealed class ApplicationTests : IClassFixture<WebApplicationFactory<Progr
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("id=\"terminal-input\"", html);
+        Assert.Contains("maxlength=\"512\"", html);
         Assert.Contains("Tom Biddulph", html);
         Assert.Contains("data-command-completions", html);
         Assert.Contains("components-reconnect-modal", html);

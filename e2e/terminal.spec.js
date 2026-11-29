@@ -20,6 +20,29 @@ test('accepts keyboard input and executes a command', async ({ page }) => {
   expect(browserErrors).toEqual([]);
 });
 
+test('retains only recent terminal output and command history', async ({ page }) => {
+  await page.goto('/');
+  const input = page.locator('#terminal-input');
+  const commands = page.locator('#terminal-output .executed-command');
+  await expect(input).toBeFocused();
+
+  for (let index = 0; index < 52; index++) {
+    const command = `unknown-command ${index}`;
+    await input.fill(command);
+    await input.press('Enter');
+    await expect(commands.last()).toHaveText(command);
+  }
+
+  await expect(commands).toHaveCount(30);
+  await expect(commands.first()).toHaveText('unknown-command 22');
+  await input.fill('history');
+  await input.press('Enter');
+  await expect(commands.last()).toHaveText('history');
+  const history = page.locator('#terminal-output .history-entry').last();
+  await expect(history).toContainText(/unknown-command 3\b/);
+  await expect(history).not.toContainText(/unknown-command 2\b/);
+});
+
 test('only shows the blinking cursor while input has focus', async ({ page }) => {
   await page.goto('/');
   const input = page.locator('#terminal-input');
