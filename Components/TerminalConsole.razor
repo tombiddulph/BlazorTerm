@@ -128,6 +128,7 @@
                     <Prompt Path="@CurrentPath" />
                     <input id="terminal-input"
                            class="command-input"
+                           maxlength="@MaxCommandLength"
                            value="@Input"
                            @onchange="UpdateInput"
                            @onkeydown="HandleKeyDown"
@@ -170,7 +171,14 @@
 
     private static readonly PipelineExecutor Pipeline = new();
 
+    private const int MaxCommandLength = 512;
+    private const int MaxCommandHistory = 50;
+    private const int MaxTranscriptEntries = 30;
+    private const int MaxOutputLines = 128;
+    private const int MaxTranscriptLines = 512;
+
     private int _historyIndex;
+    private bool _commandRunning;
     private bool _shouldFocus = true;
     private readonly CancellationTokenSource _commandCancellation = new();
     private CancellationTokenSource? _vimHintCancellation;
@@ -189,7 +197,7 @@
     private TerminalSession Session => PersistedSession ??= new();
     private List<HistoryEntry> Entries => Session.Entries;
     private List<string> CommandHistory => Session.CommandHistory;
-    private string Input { get => Session.Input; set => Session.Input = value; }
+    private string Input { get => Session.Input; set => Session.Input = value[..Math.Min(value.Length, MaxCommandLength)]; }
     private string Theme { get => Session.Theme; set => Session.Theme = value; }
     private string CurrentPath { get => Session.CurrentPath; set => Session.CurrentPath = value; }
     private DateTimeOffset SessionStarted => Session.Started;
@@ -296,6 +304,22 @@
 
     private async Task ExecuteAsync(string rawCommand)
     {
+        if (_commandRunning || rawCommand.Length > MaxCommandLength)
+            return;
+
+        _commandRunning = true;
+        try
+        {
+            await ExecuteCommandAsync(rawCommand);
+        }
+        finally
+        {
+            _commandRunning = false;
+        }
+    }
+
+    private async Task ExecuteCommandAsync(string rawCommand)
+    {
         var fullCommand = rawCommand.Trim();
         Input = string.Empty;
 
@@ -309,12 +333,14 @@
             return;
 
         CommandHistory.Add(fullCommand);
+        if (CommandHistory.Count > MaxCommandHistory)
+            CommandHistory.RemoveRange(0, CommandHistory.Count - MaxCommandHistory);
         _historyIndex = CommandHistory.Count;
         var executionPath = CurrentPath;
 
         if (!ShellParser.TryParse(fullCommand, out var parsedSegments, out var parseError))
         {
-            Entries.Add(new(fullCommand, executionPath, new CommandResult([Line(parseError, "error")], 2)));
+            AddTranscriptEntry(fullCommand, executionPath, new CommandResult([Line(parseError, "error")], 2));
             return;
         }
 
@@ -340,7 +366,26 @@
             _commandCancellation.Token);
 
         if (segments[0].Name != "clear")
-            Entries.Add(new HistoryEntry(fullCommand, executionPath, result));
+            AddTranscriptEntry(fullCommand, executionPath, result);
+    }
+
+    private void AddTranscriptEntry(string command, string path, CommandResult result)
+    {
+        if (result.Lines.Count > MaxOutputLines)
+        {
+            result = result with
+            {
+                Lines = [.. result.Lines.Take(MaxOutputLines - 1), Line("Output truncated.", "muted")]
+            };
+        }
+
+        Entries.Add(new(command, path, result));
+        var lineCount = Entries.Sum(entry => entry.Result.Lines.Count);
+        while (Entries.Count > MaxTranscriptEntries || lineCount > MaxTranscriptLines)
+        {
+            lineCount -= Entries[0].Result.Lines.Count;
+            Entries.RemoveAt(0);
+        }
     }
 
     private async ValueTask<CommandResult> RunCommandAsync(string command, string[] arguments, CancellationToken cancellationToken)

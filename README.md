@@ -76,6 +76,12 @@ Pull requests build the image without publishing it. Version tags matching `v*` 
 
 ## Configuration
 
+For a public reverse-proxy deployment, enforce HTTPS at the edge. Set
+`PublicHttpsRedirectHost` to the public terminal hostname to enable an origin
+fallback when the trusted proxy supplies the original scheme. Leave it unset
+for local HTTP. The app bounds terminal history and output, and older
+disconnected sessions may need to start a new circuit after reconnecting.
+
 Structured personal content, project details, and external links are defined in `TerminalContent.cs`. `TerminalFormatter.cs` renders that model for the shell, while the components under `Components/Portfolio` render the same content as semantic HTML. Terminal behavior is implemented in `Components/Pages/Home.razor`, with browser-side keyboard handling in `wwwroot/terminal.js`.
 
 ## Inspiration
