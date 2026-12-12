@@ -50,7 +50,7 @@ test('only shows the blinking cursor while input has focus', async ({ page }) =>
   await expect(input).toBeFocused();
   await expect(cursor).toHaveCSS('animation-name', 'blink');
 
-  await page.locator('.new-tab').click();
+  await page.locator('.new-tab').focus();
   await expect(input).not.toBeFocused();
   await expect(cursor).toHaveCSS('animation-name', 'none');
   await expect(cursor).toHaveCSS('opacity', '0');
@@ -236,8 +236,10 @@ test('navigates and persists the guided tour without blocking commands', async (
   await page.evaluate(() => window.Blazor.resumeCircuit());
   await expect(input).toBeFocused();
   await expect(input).toBeEditable();
+  const count = await page.locator('.history-entry').count();
   await input.pressSequentially('tour', { delay: 0 });
   await input.press('Enter');
+  await expect(page.locator('.history-entry')).toHaveCount(count + 1);
   await expect(page.locator('.history-entry').last()).toContainText('TOUR 3/6 / PIPES');
 
   await input.pressSequentially('tour previous', { delay: 0 });
@@ -389,8 +391,8 @@ test('applies the selected accent to the prompt', async ({ page }) => {
   await page.locator('#terminal-input').press('Enter');
 
   await expect(page.locator('.terminal-console')).toHaveClass(/theme-amber/);
-  const amber = await segment.evaluate(element => getComputedStyle(element).color);
-  expect(amber).not.toBe(green);
+  await expect(segment).not.toHaveCSS('color', green);
+  await expect(segment).toHaveCSS('color', 'rgb(255, 200, 90)');
 });
 
 test('persists each extended theme across a new page session', async ({ page, context }) => {

@@ -12,6 +12,7 @@ namespace BlazorTerm;
 [JsonDerivedType(typeof(TraceLine), "trace")]
 [JsonDerivedType(typeof(ChartLine), "chart")]
 [JsonDerivedType(typeof(AsciiArtLine), "ascii-art")]
+[JsonDerivedType(typeof(PanelLine), "panel")]
 public abstract record OutputLine
 {
     public string Style { get; init; } = string.Empty;
@@ -20,6 +21,12 @@ public abstract record OutputLine
     public abstract string DisplayText { get; }
     public virtual string ToPlainText() => DisplayText;
     public abstract OutputLine WithHighlights(IReadOnlyList<TextRange> highlights);
+}
+
+public sealed record PanelLine(string Mode, string Summary, string? Project = null) : OutputLine
+{
+    public override string DisplayText => Summary;
+    public override OutputLine WithHighlights(IReadOnlyList<TextRange> highlights) => new TextLine(Summary) { Highlights = highlights };
 }
 
 public sealed record TextLine(string Text) : OutputLine

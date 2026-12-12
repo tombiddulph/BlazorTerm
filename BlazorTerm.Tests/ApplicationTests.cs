@@ -206,6 +206,26 @@ public sealed class ApplicationTests : IClassFixture<WebApplicationFactory<Progr
     }
 
     [Fact]
+    public async Task ProjectSimulation_ValidatesSlugAndComposesAsText()
+    {
+        var invalid = await _client.GetStringAsync("/?cmd=demo%20unknown");
+        Assert.Contains("Usage: demo [project]", invalid);
+        var piped = await _client.GetStringAsync("/?cmd=" + Uri.EscapeDataString("demo functions-test-host | head -n 1"));
+        Assert.Contains("Project simulation: functions-test-host", piped);
+    }
+
+    [Fact]
+    public async Task BackstageNote_IsHiddenUntilRequested()
+    {
+        var normal = await _client.GetStringAsync("/?cmd=ls");
+        var all = await _client.GetStringAsync("/?cmd=ls%20-la");
+        Assert.DoesNotContain("  .backstage</button>", normal);
+        Assert.Contains("  .backstage</button>", all);
+        var note = await _client.GetStringAsync("/?cmd=cat%20.backstage");
+        Assert.Contains("BACKSTAGE / one command", note);
+    }
+
+    [Fact]
     public async Task PortfolioHelpAndCompletion_DiscoverActivityMap()
     {
         var home = await _client.GetStringAsync("/");
@@ -353,6 +373,47 @@ public sealed class ApplicationTests : IClassFixture<WebApplicationFactory<Progr
         var html = await _client.GetStringAsync("/?cmd=trace%20trace");
 
         Assert.Contains("refusing to trace trace recursively", html);
+    }
+
+    [Theory]
+    [InlineData("pods", "36/40 non-terminal pods ready")]
+    [InlineData("nodes", "5/6 nodes ready")]
+    [InlineData("namespaces", "14 active namespaces")]
+    [InlineData("secrets", "only &#x27;get pods&#x27;")]
+    public async Task ClusterCommands_UseOnlyCachedAggregates(string resource, string expected)
+    {
+        var cache = new ClusterSnapshotCache(TimeProvider.System);
+        Assert.True(cache.TryUpdate(new(DateTimeOffset.UtcNow, 6, 5, 40, 36, 14, 10, 57, [], [])));
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.AddSingleton<IClusterSnapshotSource>(cache)));
+        using var client = factory.CreateClient();
+        var html = await client.GetStringAsync($"/?cmd=kubectl%20get%20{resource}");
+        Assert.Contains(expected, html);
+    }
+
+    [Fact]
+    public async Task Dashboard_UsesTheCachedSnapshotWithGapsAndNoRawSamples()
+    {
+        var cache = new ClusterSnapshotCache(TimeProvider.System);
+        int?[] samples = new int?[24];
+        samples[0] = 19;
+        samples[^1] = 60;
+        Assert.True(cache.TryUpdate(new(DateTimeOffset.UtcNow, 6, 5, 40, 36, 14, 60, null, samples, [])));
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.AddSingleton<IClusterSnapshotSource>(cache)));
+        using var client = factory.CreateClient();
+        var html = await client.GetStringAsync("/?cmd=dashboard");
+        Assert.Contains("CPU utilisation: current 60%, 2 of 24 hourly samples available", html);
+        Assert.Contains("Memory utilisation: current unavailable", html);
+        Assert.Contains("5/6", html);
+        Assert.DoesNotContain("cpuHistory", html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task PublicSite_DoesNotServeThePublisher()
+    {
+        using var response = await _client.GetAsync("/snapshot");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Theory]
@@ -537,7 +598,7 @@ public sealed class ApplicationTests : IClassFixture<WebApplicationFactory<Progr
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("pointerdown", script);
-        Assert.Contains("terminal-input", script);
+        Assert.Contains(".command-input", script);
     }
 
     [Fact]

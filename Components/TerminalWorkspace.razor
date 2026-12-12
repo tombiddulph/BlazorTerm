@@ -1,0 +1,426 @@
+@using System.Globalization
+@using System.Text.Json
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="terminal-workspace @(_fullscreen ? "is-fullscreen" : null)">
+    <header class="iterm-header workspace-header">
+        <div class="traffic-lights" aria-hidden="true">
+            <span class="close"></span>
+            <span class="minimize"></span>
+            <span class="maximize"></span>
+        </div>
+
+        <div class="workspace-tabs">
+            <div class="workspace-tablist" role="tablist" aria-label="Terminal tabs">
+                @for (var ti = 0; ti < _layout.Tabs.Count; ti++)
+                {
+                    var tab = _layout.Tabs[ti];
+                    var tabActive = tab.Id == _layout.ActiveTabId;
+                    <button type="button"
+                            class="terminal-tab @(tabActive ? "active" : null)"
+                            role="tab"
+                            id="@TabId(tab.Id)"
+                            aria-selected="@(tabActive ? "true" : "false")"
+                            aria-controls="@TabPanelId(tab.Id)"
+                            @onclick="() => ActivateTab(tab.Id)">
+                        <span class="tab-symbol">&gt;_</span>
+                        <span class="tab-label">@(ti + 1). @tab.Title</span>
+                        @if (_layout.Tabs.Count > 1)
+                        {
+                            <span class="tab-close"
+                                  aria-hidden="true"
+                                  title="Close tab (Ctrl+Alt+W)"
+                                  @onclick="() => CloseTab(tab.Id)"
+                                  @onclick:stopPropagation="true">×</span>
+                        }
+                    </button>
+                }
+            </div>
+
+            @if (_layout.Tabs.Count < MaxTabs)
+            {
+                <button type="button" class="new-tab" aria-label="New tab" title="New tab (Ctrl+Alt+T)" @onclick="NewTab">+</button>
+            }
+        </div>
+
+        <div class="workspace-actions">
+            <button type="button" class="workspace-action" aria-label="Split pane" title="Split pane (Ctrl+\)" disabled="@(!CanSplit)" @onclick="SplitActivePane">▤</button>
+            <button type="button" class="workspace-action" aria-label="Toggle preview" title="Toggle preview (Ctrl+Alt+P)" aria-pressed="@(_previewOpen ? "true" : "false")" @onclick="TogglePreview">◉</button>
+            <button type="button" class="workspace-action" aria-label="Toggle fullscreen" title="Toggle fullscreen (F11)" aria-pressed="@(_fullscreen ? "true" : "false")" @onclick="ToggleFullscreenAsync">⤢</button>
+        </div>
+
+        <div class="header-title">@HeaderTitle()</div>
+    </header>
+
+    <div class="workspace-body">
+        @for (var ti = 0; ti < _layout.Tabs.Count; ti++)
+        {
+            var tab = _layout.Tabs[ti];
+            var tabActive = tab.Id == _layout.ActiveTabId;
+            <section @key="tab.Id" class="workspace-tab"
+                     role="tabpanel"
+                     id="@TabPanelId(tab.Id)"
+                     aria-labelledby="@TabId(tab.Id)"
+                     hidden="@(!tabActive)">
+                <div class="workspace-panes">
+                    @for (var pi = 0; pi < tab.Panes.Count; pi++)
+                    {
+                        var pane = tab.Panes[pi];
+                        var paneActive = tabActive && pane.Id == tab.ActivePaneId;
+                        <div @key="pane.Id" class="workspace-pane @(paneActive ? "is-active" : null)"
+                             data-pane-id="@pane.Id"
+                             style="flex-grow: @pane.Size.ToString("0.###", CultureInfo.InvariantCulture)"
+                             @onfocusin="() => ActivatePane(tab.Id, pane.Id)">
+                            <TerminalConsole PaneId="@pane.Id" @key="@pane.Id">
+                                <WorkspaceHeader Context="path">
+                                    <header class="iterm-header workspace-pane-header">
+                                        <div class="terminal-tab @(paneActive ? "active" : null)">
+                                            <span class="tab-symbol">&gt;_</span>
+                                            <span class="pane-title">@TerminalContent.Owner@@@TerminalContent.Host: @path</span>
+                                        </div>
+                                        @if (tab.Panes.Count > 1)
+                                        {
+                                            <button type="button" class="pane-close" aria-label="Close pane" title="Close pane" @onclick="() => ClosePane(tab.Id, pane.Id)">×</button>
+                                        }
+                                    </header>
+                                </WorkspaceHeader>
+                            </TerminalConsole>
+                        </div>
+
+                        @if (pi < tab.Panes.Count - 1)
+                        {
+                            <div class="workspace-splitter" role="separator" aria-orientation="vertical" aria-label="Resize panes"></div>
+                        }
+                    }
+                </div>
+            </section>
+        }
+
+        @if (_previewOpen)
+        {
+            <aside class="workspace-preview" aria-label="Preview">
+                <header class="workspace-preview-header">
+                    <span class="preview-title">PREVIEW</span>
+                    <div class="preview-switcher" role="group" aria-label="Preview source">
+                        <button type="button" aria-pressed="@(_previewMode == "resume" ? "true" : "false")" @onclick='() => SetPreviewMode("resume")'>Resume</button>
+                        <button type="button" aria-pressed="@(_previewMode == "map" ? "true" : "false")" @onclick='() => SetPreviewMode("map")'>Map</button>
+                    </div>
+                    <a class="preview-open" href="@PreviewUrl" target="_blank" rel="noopener noreferrer">Open ↗</a>
+                    <button type="button" class="preview-close" aria-label="Close preview" title="Close preview (Ctrl+Alt+P)" @onclick="TogglePreview">×</button>
+                </header>
+                <iframe class="preview-frame" src="@PreviewUrl" title="@PreviewTitle" loading="lazy"></iframe>
+            </aside>
+        }
+    </div>
+</div>
+
+@code {
+    private const int LayoutVersion = 1;
+    private const int MaxTabs = 6;
+    private const int MaxPanesPerTab = 3;
+    private const double MinPaneSize = 0.4;
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private Layout _layout = new();
+    private bool _previewOpen;
+    private string _previewMode = "resume";
+    private bool _fullscreen;
+    private bool _focusPending;
+    private DotNetObjectReference<TerminalWorkspace>? _self;
+
+    private Tab? ActiveTab => _layout.Tabs.FirstOrDefault(tab => tab.Id == _layout.ActiveTabId);
+    private bool CanSplit => ActiveTab?.Panes.Count < MaxPanesPerTab;
+    private string PreviewUrl => _previewMode == "map" ? "/activity-map" : "/resume";
+    private string PreviewTitle => _previewMode == "map" ? "Activity map preview" : "Resume preview";
+
+    private static string TabId(int id) => $"workspace-tab-{id}";
+    private static string TabPanelId(int id) => $"workspace-tabpanel-{id}";
+
+    private string HeaderTitle()
+    {
+        var index = _layout.Tabs.FindIndex(tab => tab.Id == _layout.ActiveTabId);
+        return $"{index + 1}. {(_layout.Tabs.ElementAtOrDefault(index)?.Title ?? "zsh")}";
+    }
+
+    protected override void OnInitialized()
+    {
+        // Synchronous default so the first pane (PaneId 0) prerenders with the
+        // original `terminal-input`/`terminal-output` ids. JS layout restore runs
+        // later, in OnAfterRenderAsync, once interop is available.
+        _layout = new Layout
+        {
+            Version = LayoutVersion,
+            ActiveTabId = 0,
+            NextPaneId = 1,
+            NextTabId = 1,
+            Tabs =
+            [
+                new Tab { Id = 0, Title = "zsh", ActivePaneId = 0, Panes = [new Pane { Id = 0, Size = 1 }] }
+            ]
+        };
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                _self = DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("workspace.init", _self);
+
+                var json = await JS.InvokeAsync<string?>("workspace.loadLayout");
+                _focusPending = true;
+                if (!string.IsNullOrWhiteSpace(json) && TryApplyLayout(json))
+                {
+                    StateHasChanged();
+                    return;
+                }
+            }
+
+            if (_focusPending)
+            {
+                _focusPending = false;
+                await JS.InvokeVoidAsync("workspace.focusActive");
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
+    }
+
+    private bool TryApplyLayout(string json)
+    {
+        try
+        {
+            var layout = JsonSerializer.Deserialize<Layout>(json, JsonOptions);
+            if (layout is not { Version: LayoutVersion, Tabs.Count: > 0 and <= MaxTabs })
+                return false;
+
+            HashSet<int> tabIds = [];
+            HashSet<int> paneIds = [];
+            foreach (var tab in layout.Tabs)
+            {
+                if (tab is not { Id: >= 0 and < 1000000, Panes.Count: > 0 and <= MaxPanesPerTab } || !tabIds.Add(tab.Id))
+                    return false;
+                tab.Title = "zsh";
+                foreach (var pane in tab.Panes)
+                {
+                    if (pane is not { Id: >= 0 and < 1000000 } || !paneIds.Add(pane.Id))
+                        return false;
+                    pane.Size = Math.Clamp(pane.Size, MinPaneSize, MaxPanesPerTab);
+                }
+                if (tab.Panes.All(pane => pane.Id != tab.ActivePaneId))
+                    tab.ActivePaneId = tab.Panes[0].Id;
+            }
+
+            if (!tabIds.Contains(layout.ActiveTabId)) return false;
+            layout.NextTabId = tabIds.Max() + 1;
+            layout.NextPaneId = paneIds.Max() + 1;
+            _layout = layout;
+            _previewOpen = layout.Preview;
+            _previewMode = layout.PreviewMode is "map" or "resume" ? layout.PreviewMode : "resume";
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private void NewTab()
+    {
+        if (_layout.Tabs.Count >= MaxTabs) return;
+        var pane = new Pane { Id = _layout.NextPaneId++, Size = 1 };
+        var tab = new Tab { Id = _layout.NextTabId++, Title = "zsh", ActivePaneId = pane.Id, Panes = [pane] };
+        _layout.Tabs.Add(tab);
+        _layout.ActiveTabId = tab.Id;
+        _focusPending = true;
+        PersistLayout();
+    }
+
+    private void CloseTab(int tabId)
+    {
+        if (_layout.Tabs.Count <= 1) return;
+        var index = _layout.Tabs.FindIndex(tab => tab.Id == tabId);
+        if (index < 0) return;
+        var wasActive = _layout.ActiveTabId == tabId;
+        _layout.Tabs.RemoveAt(index);
+        if (wasActive)
+            _layout.ActiveTabId = _layout.Tabs[Math.Min(index, _layout.Tabs.Count - 1)].Id;
+        _focusPending = true;
+        PersistLayout();
+    }
+
+    private void ActivateTab(int tabId)
+    {
+        if (_layout.ActiveTabId == tabId) return;
+        _layout.ActiveTabId = tabId;
+        _focusPending = true;
+        PersistLayout();
+    }
+
+    private void CycleTab(int delta)
+    {
+        if (_layout.Tabs.Count <= 1) return;
+        var index = _layout.Tabs.FindIndex(tab => tab.Id == _layout.ActiveTabId);
+        index = (index + delta + _layout.Tabs.Count) % _layout.Tabs.Count;
+        _layout.ActiveTabId = _layout.Tabs[index].Id;
+        _focusPending = true;
+        PersistLayout();
+    }
+
+    private void SplitActivePane()
+    {
+        var tab = ActiveTab;
+        if (tab is null || tab.Panes.Count >= MaxPanesPerTab) return;
+        foreach (var existing in tab.Panes)
+            existing.Size = 1;
+        var pane = new Pane { Id = _layout.NextPaneId++, Size = 1 };
+        tab.Panes.Add(pane);
+        tab.ActivePaneId = pane.Id;
+        _focusPending = true;
+        PersistLayout();
+    }
+
+    private void ClosePane(int tabId, int paneId)
+    {
+        var tab = _layout.Tabs.FirstOrDefault(t => t.Id == tabId);
+        if (tab is null || tab.Panes.Count <= 1) return;
+        var index = tab.Panes.FindIndex(pane => pane.Id == paneId);
+        if (index < 0) return;
+        tab.Panes.RemoveAt(index);
+        if (tab.ActivePaneId == paneId)
+            tab.ActivePaneId = tab.Panes[0].Id;
+        _focusPending = true;
+        PersistLayout();
+    }
+
+    private void ActivatePane(int tabId, int paneId)
+    {
+        var tab = _layout.Tabs.FirstOrDefault(t => t.Id == tabId);
+        if (tab is null || tab.ActivePaneId == paneId) return;
+        tab.ActivePaneId = paneId;
+        PersistLayout();
+    }
+
+    private void TogglePreview()
+    {
+        _previewOpen = !_previewOpen;
+        PersistLayout();
+    }
+
+    private void SetPreviewMode(string mode)
+    {
+        if (_previewMode == mode) return;
+        _previewMode = mode;
+        PersistLayout();
+    }
+
+    private async Task ToggleFullscreenAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("workspace.toggleFullscreen");
+        }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
+    }
+
+    [JSInvokable]
+    public void OnShortcut(string name)
+    {
+        switch (name)
+        {
+            case "newTab": NewTab(); break;
+            case "closeTab": CloseTab(_layout.ActiveTabId); break;
+            case "nextTab": CycleTab(1); break;
+            case "prevTab": CycleTab(-1); break;
+            case "split": SplitActivePane(); break;
+            case "togglePreview": TogglePreview(); break;
+            case "toggleFullscreen": _ = ToggleFullscreenAsync(); break;
+        }
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnSwipe(string direction)
+    {
+        CycleTab(direction == "next" ? 1 : -1);
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnResize(int leftId, int rightId, double leftGrow, double rightGrow)
+    {
+        var tab = _layout.Tabs.FirstOrDefault(t =>
+            t.Panes.Any(pane => pane.Id == leftId) && t.Panes.Any(pane => pane.Id == rightId));
+        if (tab is null) return;
+        var left = tab.Panes.FirstOrDefault(pane => pane.Id == leftId);
+        var right = tab.Panes.FirstOrDefault(pane => pane.Id == rightId);
+        if (left is null || right is null) return;
+        left.Size = Math.Max(MinPaneSize, leftGrow);
+        right.Size = Math.Max(MinPaneSize, rightGrow);
+        PersistLayout();
+    }
+
+    [JSInvokable]
+    public void OnFullscreenChanged(bool isFullscreen)
+    {
+        if (_fullscreen == isFullscreen) return;
+        _fullscreen = isFullscreen;
+        StateHasChanged();
+    }
+
+    private void PersistLayout()
+    {
+        if (_self is null) return;
+        _layout.Preview = _previewOpen;
+        _layout.PreviewMode = _previewMode;
+        var json = JsonSerializer.Serialize(_layout, JsonOptions);
+        _ = PersistToStorageAsync(json);
+    }
+
+    private async Task PersistToStorageAsync(string json)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("workspace.saveLayout", json);
+        }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _self?.Dispose();
+        _self = null;
+        return ValueTask.CompletedTask;
+    }
+
+    public sealed class Pane
+    {
+        public int Id { get; set; }
+        public double Size { get; set; } = 1;
+    }
+
+    public sealed class Tab
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = "zsh";
+        public int ActivePaneId { get; set; }
+        public List<Pane> Panes { get; set; } = [];
+    }
+
+    public sealed class Layout
+    {
+        public int Version { get; set; } = 1;
+        public int ActiveTabId { get; set; }
+        public bool Preview { get; set; }
+        public string PreviewMode { get; set; } = "resume";
+        public int NextPaneId { get; set; } = 1;
+        public int NextTabId { get; set; } = 1;
+        public List<Tab> Tabs { get; set; } = [];
+    }
+}

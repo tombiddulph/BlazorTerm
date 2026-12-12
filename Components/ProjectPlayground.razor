@@ -1,0 +1,612 @@
+@using System.Security.Cryptography
+
+@if (_project is null)
+{
+    <div class="pg pg-empty">
+        <p>No interactive playground is available for &ldquo;@Project&rdquo;.</p>
+        <p>Try <code>otel-tracing-demo</code>, <code>reference-switcher</code>, <code>service-bus-explorer</code>, <code>property-resolvers</code>, or <code>functions-test-host</code>.</p>
+    </div>
+}
+else
+{
+    <section class="pg" aria-labelledby="@HeadingId">
+        <header class="pg-header">
+            <p class="pg-kicker">Interactive simulation</p>
+            <h2 id="@HeadingId" class="pg-title">@_project.Title</h2>
+            <p class="pg-intro">@_project.Summary</p>
+            <p class="pg-stack"><span>Stack</span> @string.Join(" / ", _project.Stack)</p>
+        </header>
+
+        @if (_project.Slug == "otel-tracing-demo")
+        {
+            <div class="pg-sim">
+                <div class="pg-controls">
+                    <div class="pg-control-row">
+                        <button type="button" class="pg-btn pg-btn-primary" @onclick="Publish">
+                            Publish message
+                        </button>
+                        <label class="pg-check">
+                            <input type="checkbox" @bind="_injectFailure" />
+                            <span>Inject a transient failure</span>
+                        </label>
+                        @if (_traces.Count > 0)
+                        {
+                            <button type="button" class="pg-btn" @onclick="ClearTraces">Clear traces</button>
+                        }
+                    </div>
+                    <dl class="pg-stats">
+                        <div><dt>Published</dt><dd>@_publishedCount</dd></div>
+                        <div><dt>Failed</dt><dd>@_failedCount</dd></div>
+                        <div><dt>Consumers</dt><dd>@OtelConsumers.Length</dd></div>
+                    </dl>
+                    <p class="pg-log" role="status" aria-live="polite">@_logMessage</p>
+                </div>
+
+                <h3 class="pg-sim-title" id="@($"{HeadingId}-consumers")">Four message consumers</h3>
+                <ul class="pg-consumers" aria-labelledby="@($"{HeadingId}-consumers")">
+                    @foreach (var consumer in OtelConsumers)
+                    {
+                        <li class="pg-consumer">
+                            <span class="pg-consumer-dot" aria-hidden="true"></span>
+                            <div class="pg-consumer-body">
+                                <span class="pg-consumer-name">@consumer.Name</span>
+                                <span class="pg-consumer-purpose">@consumer.Purpose</span>
+                            </div>
+                            <span class="pg-consumer-resource">@consumer.Resource</span>
+                            <span class="pg-consumer-count">@SpansFor(consumer.Name) spans</span>
+                        </li>
+                    }
+                </ul>
+
+                <h3 class="pg-sim-title" id="@($"{HeadingId}-traces")">Distributed traces</h3>
+                @if (_traces.Count == 0)
+                {
+                    <p class="pg-dim">No traces yet. Publish a message to see spans propagate across the API, the Service Bus publish, and every consumer.</p>
+                }
+                else
+                {
+                    <ol class="pg-traces" aria-labelledby="@($"{HeadingId}-traces")">
+                        @foreach (var trace in _traces)
+                        {
+                            <li class="pg-trace @trace.Status">
+                                <div class="pg-trace-head">
+                                    <button type="button" class="pg-trace-toggle" @onclick="() => ToggleTrace(trace)" aria-expanded="@trace.Open.ToString().ToLowerInvariant()">
+                                        <span class="pg-caret" aria-hidden="true">@(trace.Open ? "▾" : "▸")</span>
+                                        <span class="pg-trace-id">@trace.TraceId</span>
+                                        <span class="pg-trace-status">@StatusLabel(trace)</span>
+                                    </button>
+                                    @if (trace.Status == "failed")
+                                    {
+                                        <button type="button" class="pg-btn pg-btn-retry" @onclick="() => Retry(trace)">
+                                            Retry failed consumer
+                                        </button>
+                                    }
+                                </div>
+                                @if (trace.Open)
+                                {
+                                    <p class="pg-propagation"><span>traceparent</span> <code>00-@trace.TraceId-@trace.RootSpanId-01</code></p>
+                                    <ul class="pg-span-tree">
+                                        @foreach (var row in trace.Rows)
+                                        {
+                                            <li class="pg-span-row @row.Span.Status" style="@($"padding-inline-start: {0.75 + row.Depth * 1.4}rem")">
+                                                <span class="pg-span-dot" aria-hidden="true"></span>
+                                                <span class="pg-span-name">@row.Span.Name</span>
+                                                @if (row.Span.Service.Length > 0)
+                                                {
+                                                    <span class="pg-span-service">@row.Span.Service</span>
+                                                }
+                                                <span class="pg-span-status">@row.Span.Status</span>
+                                                <span class="pg-span-duration">@(row.Span.DurationMs.ToString("F1")) ms</span>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </li>
+                        }
+                    </ol>
+                }
+            </div>
+        }
+        else if (_project.Slug == "reference-switcher")
+        {
+            <div class="pg-sim pg-sim-grid">
+                <div class="pg-sim-pane">
+                    <h3 class="pg-sim-title">Project file</h3>
+                    <pre class="pg-code"><code>@(_switched ? ReferenceSwitcherAfter : ReferenceSwitcherBefore)</code></pre>
+                </div>
+                <div class="pg-sim-pane">
+                    <h3 class="pg-sim-title">Discovered local projects</h3>
+                    <ul class="pg-bullet">
+                        <li><code>src/SomeNuGet.Package/SomeNuGet.Package.csproj</code></li>
+                        <li><code>src/SomeNuGet.Tests/SomeNuGet.Tests.csproj</code></li>
+                    </ul>
+                    <div class="pg-control-row">
+                        <button type="button" class="pg-btn pg-btn-primary" @onclick="SwitchReference" disabled="@_switched">
+                            Switch to ProjectReference
+                        </button>
+                        <button type="button" class="pg-btn" @onclick="RestoreReference" disabled="@(!_switched)">
+                            Restore PackageReference
+                        </button>
+                    </div>
+                    <p class="pg-log" role="status" aria-live="polite">@_switchStatus</p>
+                </div>
+            </div>
+        }
+        else if (_project.Slug == "service-bus-explorer")
+        {
+            <div class="pg-sim pg-bus">
+                <ul class="pg-bus-list" aria-label="Service Bus entities">
+                    @foreach (var entity in BusEntities)
+                    {
+                        <li>
+                            <button type="button" class="pg-bus-item @(entity.Name == _selected?.Name ? "is-selected" : null)" @onclick="() => SelectBus(entity)" aria-pressed="@((entity.Name == _selected?.Name).ToString().ToLowerInvariant())">
+                                <span class="pg-bus-kind">@entity.Kind</span>
+                                <span class="pg-bus-name">@entity.Name</span>
+                                <span class="pg-bus-counts">@entity.Active active / @entity.DeadLetter dead-letter</span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+                <div class="pg-bus-detail">
+                    @if (_selected is null)
+                    {
+                        <p class="pg-dim">Select an entity to inspect its messages and dead-letter queue.</p>
+                    }
+                    else
+                    {
+                        <h3 class="pg-sim-title">@_selected.Name</h3>
+                        <p class="pg-dim">@_selected.Detail</p>
+                        <button type="button" class="pg-btn" @onclick="PeekBus">Peek 5 messages</button>
+                        <ul class="pg-messages" aria-label="Peeked messages">
+                            @foreach (var message in _peeked)
+                            {
+                                <li class="pg-message">@message</li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+        }
+        else if (_project.Slug == "property-resolvers")
+        {
+            <div class="pg-sim pg-sim-grid">
+                <div class="pg-sim-pane">
+                    <h3 class="pg-sim-title">Annotated model</h3>
+                    <pre class="pg-code"><code>@PropertyResolversModel</code></pre>
+                </div>
+                <div class="pg-sim-pane">
+                    <h3 class="pg-sim-title">Generated resolver</h3>
+                    @if (_generated)
+                    {
+                        <pre class="pg-code"><code>@PropertyResolversOutput</code></pre>
+                    }
+                    else
+                    {
+                        <p class="pg-dim">Click <strong>Generate resolver</strong> to emit the compile-time source generator output.</p>
+                    }
+                    <div class="pg-control-row">
+                        <button type="button" class="pg-btn pg-btn-primary" @onclick="GenerateResolver">Generate resolver</button>
+                        <button type="button" class="pg-btn" @onclick="ResetResolver" disabled="@(!_generated)">Reset</button>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (_project.Slug == "functions-test-host")
+        {
+            <div class="pg-sim pg-sim-grid">
+                <div class="pg-sim-pane">
+                    <h3 class="pg-sim-title">Test host console</h3>
+                    <div class="pg-console" role="log" aria-live="polite">
+                        @foreach (var line in _hostLog)
+                        {
+                            <div class="pg-console-line">@line</div>
+                        }
+                    </div>
+                </div>
+                <div class="pg-sim-pane">
+                    <h3 class="pg-sim-title">Function under test</h3>
+                    <pre class="pg-code"><code>@FunctionsHostCode</code></pre>
+                    <div class="pg-control-row">
+                        <button type="button" class="pg-btn pg-btn-primary" @onclick="RunFunction">Run function</button>
+                    </div>
+                    @if (_hostResult.Length > 0)
+                    {
+                        <p class="pg-result">@_hostResult</p>
+                    }
+                </div>
+            </div>
+        }
+        else
+        {
+            <p class="pg-empty">No interactive playground is available for this project yet.</p>
+        }
+    </section>
+}
+
+@code {
+    [Parameter]
+    public string Project { get; set; } = "otel-tracing-demo";
+
+    private Project? _project;
+    private string _currentSlug = string.Empty;
+
+    private readonly string HeadingId = $"pg-{Guid.NewGuid():N}-title";
+
+    // OpenTelemetry Tracing Demo state
+    private bool _injectFailure;
+    private readonly List<PublishedTrace> _traces = [];
+    private readonly Dictionary<string, int> _consumerSpans = [];
+    private int _publishedCount;
+    private int _failedCount;
+    private string _logMessage = "Publish a message to observe a distributed trace across four consumers.";
+
+    // Reference Switcher state
+    private bool _switched;
+    private string _switchStatus = "PackageReference is intact. Choose a local project to switch.";
+
+    // Service Bus Emulator Explorer state
+    private BusEntity? _selected;
+    private readonly List<string> _peeked = [];
+
+    // PropertyResolvers state
+    private bool _generated;
+
+    // Azure Functions Test Host state
+    private readonly List<string> _hostLog = [];
+    private string _hostResult = string.Empty;
+    private int _hostRun;
+
+    private static readonly Consumer[] OtelConsumers =
+    [
+        new("order-processor", "store", "Persists the order payload"),
+        new("invoice-worker", "billing", "Generates the customer invoice"),
+        new("notification-service", "messaging", "Sends the order confirmation"),
+        new("audit-consumer", "audit", "Appends an immutable audit entry"),
+    ];
+
+    private static readonly BusEntity[] BusEntities =
+    [
+        new("orders", "queue", "Primary order ingress queue.", 24, 0),
+        new("orders/subscriptions/invoice", "subscription", "Routes to the invoice worker.", 18, 1),
+        new("orders/subscriptions/notify", "subscription", "Routes to the notification service.", 18, 0),
+        new("orders/subscriptions/audit", "subscription", "Routes to the audit consumer.", 18, 0),
+        new("events", "topic", "Fan-out domain events.", 3, 0),
+        new("dead-letter", "queue", "Messages exceeding max delivery count.", 0, 2),
+    ];
+
+    private const string ReferenceSwitcherBefore = """
+        <ItemGroup>
+          <PackageReference Include="SomeNuGet.Package" Version="4.2.1" />
+        </ItemGroup>
+        """;
+
+    private const string ReferenceSwitcherAfter = """
+        <ItemGroup>
+          <!-- switched by Reference Switcher -->
+          <ProjectReference Include="..\..\src\SomeNuGet.Package\SomeNuGet.Package.csproj" />
+        </ItemGroup>
+        """;
+
+    private const string PropertyResolversModel = """
+        [GenerateResolvers]
+        public sealed record Order
+        {
+            public string Id { get; init; } = "";
+            public decimal Total { get; init; }
+            public DateTimeOffset PlacedAt { get; init; }
+        }
+        """;
+
+    private const string PropertyResolversOutput = """
+        public static partial class OrderResolvers
+        {
+            public static object GetValue(Order instance, string name) => name switch
+            {
+                nameof(Order.Id) => instance.Id,
+                nameof(Order.Total) => instance.Total,
+                nameof(Order.PlacedAt) => instance.PlacedAt,
+                _ => throw new ArgumentOutOfRangeException(nameof(name))
+            };
+        }
+        """;
+
+    private const string FunctionsHostCode = """
+        [Function(nameof(ProcessOrder))]
+        public async Task<HttpResponseData> ProcessOrder(
+            [HttpTrigger(AuthorizationLevel.Anonymous, "post")] HttpRequestData request)
+        {
+            var order = await request.ReadFromJsonAsync<Order>();
+            return await Task.FromResult(request.CreateResponse(HttpStatusCode.OK));
+        }
+        """;
+
+    protected override void OnParametersSet()
+    {
+        _project = TerminalContent.Projects.FirstOrDefault(item =>
+            item.Slug.Equals(Project, StringComparison.OrdinalIgnoreCase));
+
+        var slug = _project?.Slug ?? string.Empty;
+        if (!slug.Equals(_currentSlug, StringComparison.Ordinal))
+        {
+            _currentSlug = slug;
+            ResetState();
+        }
+    }
+
+    private void ResetState()
+    {
+        _traces.Clear();
+        _consumerSpans.Clear();
+        foreach (var consumer in OtelConsumers)
+        {
+            _consumerSpans[consumer.Name] = 0;
+        }
+
+        _publishedCount = 0;
+        _failedCount = 0;
+        _injectFailure = false;
+        _logMessage = "Publish a message to observe a distributed trace across four consumers.";
+
+        _switched = false;
+        _switchStatus = "PackageReference is intact. Choose a local project to switch.";
+
+        _selected = null;
+        _peeked.Clear();
+
+        _generated = false;
+
+        _hostLog.Clear();
+        _hostResult = string.Empty;
+        _hostRun = 0;
+    }
+
+    // --- OpenTelemetry Tracing Demo ---
+
+    private void Publish()
+    {
+        _publishedCount++;
+        var trace = BuildTrace(_injectFailure);
+        _traces.Insert(0, trace);
+        if (_traces.Count > 12)
+            _traces.RemoveAt(_traces.Count - 1);
+
+        if (trace.Status == "failed")
+        {
+            _failedCount++;
+            _logMessage = $"Published message {trace.TraceId[..8]} — invoice-worker failed, awaiting retry.";
+        }
+        else
+        {
+            _logMessage = $"Published message {trace.TraceId[..8]} — trace completed across {OtelConsumers.Length} consumers.";
+        }
+
+        foreach (var consumer in OtelConsumers)
+        {
+            _consumerSpans[consumer.Name] += 1;
+        }
+    }
+
+    private static PublishedTrace BuildTrace(bool injectFailure)
+    {
+        var traceId = Hex(16);
+        var roots = new List<SpanNode>();
+
+        var api = Span("POST /orders", "api", 14.2);
+        api.Children.Add(Span("servicebus publish order.created", "api", 3.1));
+        roots.Add(api);
+
+        var orderProcessor = Span("consume order.created", "order-processor", 8.4);
+        orderProcessor.Children.Add(Span("process order", "order-processor", 5.0));
+        orderProcessor.Children.Add(Span("persist order", "order-processor", 2.1));
+        roots.Add(orderProcessor);
+
+        var invoiceWorker = Span("consume order.created", "invoice-worker", 9.6);
+        if (injectFailure)
+        {
+            invoiceWorker.Status = "error";
+            invoiceWorker.Children.Add(Span("generate invoice", "invoice-worker", 7.2, "error"));
+            invoiceWorker.Children.Add(Span("processing failed: transient SqlException", "invoice-worker", 1.4, "error"));
+        }
+        else
+        {
+            invoiceWorker.Children.Add(Span("generate invoice", "invoice-worker", 7.2));
+        }
+        roots.Add(invoiceWorker);
+
+        var notificationService = Span("consume order.created", "notification-service", 4.3);
+        notificationService.Children.Add(Span("send confirmation", "notification-service", 3.0));
+        roots.Add(notificationService);
+
+        var auditConsumer = Span("consume order.created", "audit-consumer", 2.2);
+        auditConsumer.Children.Add(Span("append audit entry", "audit-consumer", 1.1));
+        roots.Add(auditConsumer);
+
+        return new PublishedTrace
+        {
+            TraceId = traceId,
+            RootSpanId = api.SpanId,
+            Status = injectFailure ? "failed" : "ok",
+            Spans = roots,
+            Rows = Flatten(roots),
+        };
+    }
+
+    private void Retry(PublishedTrace trace)
+    {
+        var retryRoots = new List<SpanNode>();
+        foreach (var root in trace.Spans)
+        {
+            if (root.Status == "error")
+            {
+                var retry = Span(root.Name + " (retry)", root.Service, Math.Round(root.DurationMs * 0.92, 1));
+                foreach (var child in root.Children)
+                {
+                    retry.Children.Add(Span(child.Name.Replace(" (retry)", ""), child.Service, Math.Round(child.DurationMs * 0.9, 1)));
+                }
+                retryRoots.Add(retry);
+            }
+
+            MarkRetried(root);
+        }
+
+        trace.Spans.AddRange(retryRoots);
+        trace.Status = "ok";
+        trace.Retried = true;
+        trace.Rows = Flatten(trace.Spans);
+
+        _failedCount = Math.Max(0, _failedCount - 1);
+        _logMessage = $"invoice-worker retried and succeeded. Trace {trace.TraceId[..8]} resolved.";
+    }
+
+    private static void MarkRetried(SpanNode node)
+    {
+        if (node.Status == "error")
+        {
+            node.Status = "retried";
+        }
+
+        foreach (var child in node.Children)
+        {
+            MarkRetried(child);
+        }
+    }
+
+    private void ClearTraces()
+    {
+        _traces.Clear();
+        _publishedCount = 0;
+        _failedCount = 0;
+        _logMessage = "Traces cleared. Publish a message to begin a new trace.";
+    }
+
+    private static void ToggleTrace(PublishedTrace trace)
+    {
+        trace.Open = !trace.Open;
+    }
+
+    private int SpansFor(string name) => _consumerSpans.TryGetValue(name, out var count) ? count : 0;
+
+    private static string StatusLabel(PublishedTrace trace) => trace.Status switch
+    {
+        "failed" => "failed",
+        _ => trace.Retried ? "ok · retried" : "ok",
+    };
+
+    private static SpanNode Span(string name, string service, double durationMs, string status = "ok") => new()
+    {
+        Name = name,
+        Service = service,
+        DurationMs = durationMs,
+        Status = status,
+        SpanId = Hex(8),
+    };
+
+    private static List<SpanRow> Flatten(List<SpanNode> roots)
+    {
+        var rows = new List<SpanRow>();
+        FlattenInto(roots, 0, rows);
+        return rows;
+    }
+
+    private static void FlattenInto(IEnumerable<SpanNode> nodes, int depth, List<SpanRow> rows)
+    {
+        foreach (var node in nodes)
+        {
+            rows.Add(new SpanRow(node, depth));
+            FlattenInto(node.Children, depth + 1, rows);
+        }
+    }
+
+    private static string Hex(int bytes) =>
+        Convert.ToHexString(RandomNumberGenerator.GetBytes(bytes)).ToLowerInvariant();
+
+    // --- Reference Switcher ---
+
+    private void SwitchReference()
+    {
+        _switched = true;
+        _switchStatus = "PackageReference switched to ProjectReference. Original XML preserved for restore.";
+    }
+
+    private void RestoreReference()
+    {
+        _switched = false;
+        _switchStatus = "Original PackageReference restored exactly.";
+    }
+
+    // --- Service Bus Emulator Explorer ---
+
+    private void SelectBus(BusEntity entity)
+    {
+        _selected = entity;
+        _peeked.Clear();
+    }
+
+    private void PeekBus()
+    {
+        if (_selected is null)
+        {
+            return;
+        }
+
+        _peeked.Clear();
+        for (var i = 1; i <= 5; i++)
+        {
+            _peeked.Add($"Enqueued 12:0{i}:0{i} UTC · message-id {_selected.Name}-{i:D2} · body \"order {i:D2}\"");
+        }
+    }
+
+    // --- PropertyResolvers ---
+
+    private void GenerateResolver()
+    {
+        _generated = true;
+    }
+
+    private void ResetResolver()
+    {
+        _generated = false;
+    }
+
+    // --- Azure Functions Test Host ---
+
+    private void RunFunction()
+    {
+        _hostRun++;
+        _hostLog.Clear();
+        _hostLog.Add("Azure Functions .NET Worker Test Host v1.0.0");
+        _hostLog.Add("> Building isolated worker host...");
+        _hostLog.Add("> Starting FunctionsHost...");
+        _hostLog.Add("> Worker started. Functions: [HttpTrigger] ProcessOrder");
+        _hostLog.Add($"> Invoking ProcessOrder with order payload #{_hostRun}...");
+        _hostLog.Add("> Function completed in 12 ms.");
+        _hostResult = $"200 OK — Processed order #{_hostRun}.";
+    }
+
+    private sealed class SpanNode
+    {
+        public string Name { get; init; } = string.Empty;
+        public string Service { get; init; } = string.Empty;
+        public string Status { get; set; } = "ok";
+        public double DurationMs { get; init; }
+        public string SpanId { get; init; } = string.Empty;
+        public List<SpanNode> Children { get; } = [];
+    }
+
+    private sealed record SpanRow(SpanNode Span, int Depth);
+
+    private sealed class PublishedTrace
+    {
+        public string TraceId { get; init; } = string.Empty;
+        public string RootSpanId { get; init; } = string.Empty;
+        public string Status { get; set; } = "ok";
+        public bool Retried { get; set; }
+        public bool Open { get; set; }
+        public List<SpanNode> Spans { get; init; } = [];
+        public List<SpanRow> Rows { get; set; } = [];
+    }
+
+    private sealed record Consumer(string Name, string Resource, string Purpose);
+
+    private sealed record BusEntity(string Name, string Kind, string Detail, int Active, int DeadLetter);
+}

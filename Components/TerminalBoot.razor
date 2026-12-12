@@ -47,5 +47,19 @@
     </svg>
     <div class="boot-kicker">BLAZORTERM / LIVE EXECUTION GRAPH</div>
     <div class="boot-status"><span></span> parser online / telemetry linked / shell ready</div>
+    <div class="boot-progress" aria-hidden="true"><span></span></div>
     <div class="boot-scanline"></div>
 </div>
+
+<script>
+(function () {
+    try {
+        var key = "blazorterm-boot-complete";
+        if (localStorage.getItem(key) === "true") {
+            document.documentElement.classList.remove("terminal-boot-pending");
+        } else {
+            localStorage.setItem(key, "true");
+        }
+    } catch (e) {}
+})();
+</script>

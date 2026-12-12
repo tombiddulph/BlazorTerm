@@ -85,14 +85,14 @@ button {
 }
 
 .site-shell.theme-amber,
-.site-shell:has(.terminal-console.theme-amber),
+html:not([data-terminal-theme]) .site-shell:has(.terminal-console.theme-amber),
 html[data-terminal-theme="theme-amber"] .site-shell {
     --accent: #ffc85a;
     --accent-rgb: 255, 200, 90;
 }
 
 .site-shell.theme-nord,
-.site-shell:has(.terminal-console.theme-nord),
+html:not([data-terminal-theme]) .site-shell:has(.terminal-console.theme-nord),
 html[data-terminal-theme="theme-nord"] .site-shell {
     --accent: #88c0d0;
     --accent-rgb: 136, 192, 208;
@@ -106,7 +106,7 @@ html[data-terminal-theme="theme-nord"] .site-shell {
 }
 
 .site-shell.theme-solarized,
-.site-shell:has(.terminal-console.theme-solarized),
+html:not([data-terminal-theme]) .site-shell:has(.terminal-console.theme-solarized),
 html[data-terminal-theme="theme-solarized"] .site-shell {
     --accent: #2aa198;
     --accent-rgb: 42, 161, 152;
@@ -120,7 +120,7 @@ html[data-terminal-theme="theme-solarized"] .site-shell {
 }
 
 .site-shell.theme-dracula,
-.site-shell:has(.terminal-console.theme-dracula),
+html:not([data-terminal-theme]) .site-shell:has(.terminal-console.theme-dracula),
 html[data-terminal-theme="theme-dracula"] .site-shell {
     --accent: #bd93f9;
     --accent-rgb: 189, 147, 249;
@@ -131,6 +131,51 @@ html[data-terminal-theme="theme-dracula"] .site-shell {
     --fg-faint: #a1a1b3;
     --page-bg: #20212b;
     --terminal-bg: #282a36;
+}
+
+.site-shell.theme-crt,
+html:not([data-terminal-theme]) .site-shell:has(.terminal-console.theme-crt),
+html[data-terminal-theme="theme-crt"] .site-shell {
+    --accent: #3dff7a;
+    --accent-rgb: 61, 255, 122;
+    --border-subtle: #1f3a2a;
+    --fg-bright: #eafff0;
+    --fg: #c9f2d8;
+    --fg-dim: #82bd96;
+    --fg-faint: #5f8f70;
+    --page-bg: #04110a;
+    --terminal-bg: #031209;
+}
+
+/* CRT phosphor screen: faint scanlines, edge vignette and a soft inner glow. */
+html:not([data-terminal-theme]) .terminal-window:has(.terminal-console.crt)::before,
+html[data-terminal-theme="theme-crt"] .terminal-window::before {
+    background:
+        repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px),
+        radial-gradient(ellipse at 50% 40%, transparent 60%, rgba(0, 0, 0, 0.46) 100%);
+    content: "";
+    inset: 0;
+    pointer-events: none;
+    position: absolute;
+    z-index: 8;
+}
+
+/* Theme changes crossfade their surfaces instead of snapping. */
+.terminal-window,
+.iterm-header,
+.terminal-tab,
+.terminal-footer,
+.power-segment,
+.context-segment,
+.path-segment,
+.cursor,
+.command-chips button,
+.welcome-shortcuts button {
+    transition: background-color 300ms ease, border-color 300ms ease, color 300ms ease, box-shadow 300ms ease;
+}
+
+.power-segment::after {
+    transition: border-color 300ms ease;
 }
 
 .terminal-console {
@@ -237,6 +282,7 @@ html[data-terminal-theme="theme-dracula"] .site-shell {
 .terminal-boot {
     background:
         radial-gradient(circle at 50% 48%, rgba(var(--accent-rgb), 0.13), transparent 38%),
+        radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%),
         rgba(5, 9, 8, 0.94);
     inset: 38px 0 32px;
     overflow: hidden;
@@ -381,6 +427,27 @@ html.terminal-boot-running .boot-scanline {
     animation: boot-scan 1.35s linear 500ms 2;
 }
 
+.boot-progress {
+    bottom: 0;
+    height: 2px;
+    left: 0;
+    position: absolute;
+    right: 0;
+}
+
+.boot-progress span {
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+    display: block;
+    height: 100%;
+    transform: scaleX(0);
+    transform-origin: left center;
+}
+
+html.terminal-boot-running .boot-progress span {
+    animation: boot-progress 2.45s ease forwards;
+}
+
 html.terminal-boot-pending .terminal-window.booting .terminal {
     filter: blur(1px);
     opacity: 0.22;
@@ -396,7 +463,7 @@ html.terminal-boot-pending .terminal-window.booting .terminal {
     padding: clamp(1.25rem, 3vw, 2.5rem);
     scrollbar-color: rgba(var(--accent-rgb), 0.25) transparent;
     scrollbar-width: thin;
-    transition: filter 350ms ease, opacity 350ms ease, transform 350ms ease;
+    transition: background-color 300ms ease, color 300ms ease, filter 350ms ease, opacity 350ms ease, transform 350ms ease;
 }
 
 .session-intro {
@@ -406,6 +473,81 @@ html.terminal-boot-pending .terminal-window.booting .terminal {
 
 .login-line {
     color: var(--fg-faint);
+}
+
+.welcome-banner {
+    align-items: flex-start;
+    display: grid;
+    gap: clamp(1.25rem, 3vw, 2.5rem);
+    grid-template-columns: auto minmax(0, 1fr);
+    margin: 0.85rem 0 0.25rem;
+    max-width: 60rem;
+}
+
+.welcome-mark {
+    color: var(--fg-faint);
+    font: inherit;
+    line-height: 1.7;
+    margin: 0;
+}
+
+.welcome-content {
+    min-width: 0;
+}
+
+.welcome-greeting {
+    color: var(--fg-bright);
+    line-height: 1.7;
+    margin: 0;
+    max-width: 44rem;
+}
+
+.welcome-greeting .welcome-slot {
+    color: var(--accent);
+}
+
+.welcome-greeting strong {
+    font-weight: 700;
+}
+
+.welcome-role {
+    color: var(--fg-dim);
+}
+
+.welcome-shortcuts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin: 0.85rem 0 0.9rem;
+}
+
+.welcome-shortcuts button {
+    align-items: center;
+    background: rgba(var(--accent-rgb), 0.1);
+    border: 1px solid rgba(var(--accent-rgb), 0.52);
+    border-radius: 6px;
+    color: var(--accent);
+    cursor: pointer;
+    display: inline-flex;
+    font-size: 0.76rem;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.65rem 0.9rem;
+}
+
+.welcome-shortcuts button:hover,
+.welcome-shortcuts button:focus-visible {
+    background: rgba(var(--accent-rgb), 0.14);
+    border-color: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.welcome-links {
+    color: var(--fg-dim);
+    line-height: 1.8;
+    margin: 0;
+    max-width: 46rem;
 }
 
 .identity-line {
@@ -454,6 +596,12 @@ html.terminal-boot-pending .terminal-window.booting .terminal {
 .intro-hint a {
     text-decoration: underline;
     text-decoration-color: rgba(var(--accent-rgb), 0.55);
+}
+
+.welcome-links a {
+    text-decoration: underline;
+    text-decoration-color: rgba(var(--accent-rgb), 0.55);
+    text-underline-offset: 3px;
 }
 
 .output-link {
@@ -1108,6 +1256,11 @@ kbd {
     to { opacity: 0; transform: scale(1.025); }
 }
 
+@keyframes boot-progress {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+
 @media (max-width: 720px) {
     .site-shell {
         padding: 0;
@@ -1130,8 +1283,7 @@ kbd {
         padding: 1.5rem 1rem 2rem;
     }
 
-    .header-title,
-    .new-tab {
+    .header-title {
         display: none;
     }
 
@@ -1174,7 +1326,9 @@ kbd {
     }
 
     .terminal-footer span:nth-child(2),
-    .terminal-footer span:nth-child(3) {
+    .terminal-footer span:nth-child(3),
+    .terminal-footer span:nth-child(4),
+    .terminal-footer .footer-location {
         display: none;
     }
 
@@ -1190,6 +1344,19 @@ kbd {
 
     .neofetch-mark {
         display: none;
+    }
+
+    .welcome-banner {
+        gap: 0.75rem;
+        grid-template-columns: 1fr;
+    }
+
+    .welcome-mark {
+        display: none;
+    }
+
+    .welcome-shortcuts {
+        gap: 0.45rem;
     }
 
     .neofetch-info > div:not(.neofetch-owner):not(.neofetch-rule) {
@@ -1267,7 +1434,13 @@ kbd {
         color: #e7ebf4;
     }
 
+    .terminal-window:has(.terminal-console.crt)::before,
+    html[data-terminal-theme="theme-crt"] .terminal-window::before {
+        display: none;
+    }
+
     .command-chips button,
+    .welcome-shortcuts button,
     .resume-list article,
     .project-list article {
         border-color: #c7cedd;

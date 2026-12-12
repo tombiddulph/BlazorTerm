@@ -9,6 +9,22 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
+if (builder.Configuration.GetValue<bool>("MetricsPublisher:Enabled"))
+{
+    builder.Services.AddClusterSnapshots(builder.Configuration, publisher: true);
+    var publisher = builder.Build();
+    publisher.MapGet("/healthz", () => Results.NoContent());
+    publisher.MapGet("/snapshot", (HttpContext context, IClusterSnapshotSource snapshots) =>
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return snapshots.Current is { } snapshot
+            ? Results.Json(snapshot)
+            : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    });
+    publisher.Run();
+    return;
+}
+
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents(options =>
     {
@@ -20,10 +36,7 @@ builder.Services.AddRazorComponents()
 builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
 builder.Services.AddSingleton<TerminalTelemetry>();
 builder.Services.AddSingleton<CircuitHandler>(services => services.GetRequiredService<TerminalTelemetry>());
-var kubernetesOptions = new KubernetesOptions();
-builder.Configuration.GetSection(KubernetesOptions.SectionName).Bind(kubernetesOptions);
-builder.Services.AddSingleton(kubernetesOptions);
-builder.Services.AddSingleton<IKubernetesReader>(_ => KubernetesReader.Create(kubernetesOptions));
+builder.Services.AddClusterSnapshots(builder.Configuration, publisher: false);
 var stravaOptions = new StravaOptions();
 builder.Configuration.GetSection(StravaOptions.SectionName).Bind(stravaOptions);
 builder.Services.AddSingleton(stravaOptions);
@@ -63,6 +76,7 @@ telemetry.WithMetrics(metering =>
         metering.AddOtlpExporter();
 });
 
+builder.Services.AddSingleton<ActivitySummary>();
 var app = builder.Build();
 var terminalTelemetry = app.Services.GetRequiredService<TerminalTelemetry>();
 

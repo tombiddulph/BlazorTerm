@@ -46,8 +46,15 @@ public static class CommandCatalog
         Doc("hosting", "hosting", "Explain how this portfolio is hosted.", CommandCategory.Profile),
         Doc("timeline", "timeline", "Render career history at a glance.", CommandCategory.Profile),
         Doc("status", "status", "Show Tom's current role and engineering focus.", CommandCategory.Profile),
+        Doc("journey", "journey", "Explore Tom's career milestones.", CommandCategory.Profile),
+        Doc("now", "now", "Explore current engineering interests.", CommandCategory.Profile),
+        Doc("uses", "uses", "Browse the tools behind the work.", CommandCategory.Profile),
+        Doc("year", "year", "Explore a year in review.", CommandCategory.Profile),
+        Doc("stats", "stats", "Explore portfolio and activity statistics.", CommandCategory.Profile),
 
         Doc("projects", "projects", "List selected GitHub projects.", CommandCategory.Portfolio),
+        Doc("demo", "demo [project]", "Try an interactive project simulation.", CommandCategory.Portfolio, ["demo otel-tracing-demo"]),
+        Doc("changelog", "changelog", "Explore portfolio changes.", CommandCategory.Portfolio),
         Doc("project", "project <name>", "Open a project case study.", CommandCategory.Portfolio, ["project service-bus-explorer"], LinkTarget: "project service-bus-explorer"),
         Doc("contributions", "contributions", "Show verified open-source contributions.", CommandCategory.Portfolio),
         Doc("contact", "contact", "Show ways to get in touch.", CommandCategory.Portfolio),
@@ -57,7 +64,7 @@ public static class CommandCatalog
         Doc("map", "map", "Open the all-sports activity map.", CommandCategory.Portfolio),
         Doc("gui", "gui", "Open the plain web resume.", CommandCategory.Portfolio),
 
-        Doc("ls", "ls [-l] [path]", "List virtual files and directories.", CommandCategory.Files, ["ls -l projects"]),
+        Doc("ls", "ls [-la] [path]", "List virtual files and directories, including hidden files with -a.", CommandCategory.Files, ["ls -l projects", "ls -a"]),
         Doc("cat", "cat <file>", "Read a virtual file.", CommandCategory.Files, ["cat about.txt"], LinkTarget: "cat about.txt"),
         Doc("cd", "cd [directory]", "Change working directory in the virtual filesystem.", CommandCategory.Files, ["cd projects"], LinkTarget: "cd projects"),
         Doc("pwd", "pwd", "Print the absolute virtual working directory.", CommandCategory.Files),
@@ -74,10 +81,13 @@ public static class CommandCatalog
         Doc("version", "version", "Show build provenance and runtime details.", CommandCategory.System),
         Doc("history", "history", "Show commands entered in this session.", CommandCategory.System),
         Doc("telemetry", "telemetry", "Show live application health and instrumentation.", CommandCategory.System),
+        Doc("infra", "infra", "Explore the infrastructure serving this terminal.", CommandCategory.System),
+        Doc("dashboard", "dashboard", "Watch application metrics live.", CommandCategory.System),
+        Doc("homelab", "homelab", "Explore the hosting setup.", CommandCategory.Portfolio),
         Doc("trace", "trace [-v] <command>", "Render a command's OpenTelemetry activity waterfall.", CommandCategory.System, ["trace resume", "trace -v projects"]),
-        Doc("git", "git <log|show|blame>", "Browse career history through a read-only Git interface.", CommandCategory.System, ["git log --oneline"]),
-        Doc("kubectl", "kubectl get <pods|nodes|namespaces>", "Sanitized pods, nodes, or namespaces from optional live Kubernetes.", CommandCategory.System, ["kubectl get pods"]),
-        Doc("rides", "rides", "Show optional recent Strava rides as an accessible chart.", CommandCategory.System),
+        Doc("git", "git <log|show|blame>", "Browse career history through a read-only Git interface.", CommandCategory.Portfolio, ["git log --oneline"]),
+        Doc("kubectl", "kubectl get <pods|nodes|namespaces>", "Sanitized pods, nodes, or namespaces: aggregate counts from a cached snapshot.", CommandCategory.System, ["kubectl get pods"], LinkTarget: "kubectl get pods"),
+        Doc("rides", "rides", "Show optional recent Strava rides as an accessible chart.", CommandCategory.Portfolio),
         Doc("clear", "clear", "Clear terminal output.", CommandCategory.System, LinkKind: null),
 
         Doc("grep", "grep [-i] [-v] <pattern>", "Filter lines by a regular expression.", CommandCategory.Filters, ["resume | grep -i azure"], IsFilter: true),
@@ -87,7 +97,10 @@ public static class CommandCatalog
         Doc("sort", "sort [-r]", "Sort pipeline lines.", CommandCategory.Filters, IsFilter: true),
         Doc("uniq", "uniq", "Remove adjacent duplicate pipeline lines.", CommandCategory.Filters, IsFilter: true),
 
-        Doc("theme", "theme [green|amber|nord|solarized|dracula]", "Show or switch the terminal colour theme.", CommandCategory.Fun, ["theme nord"]),
+        Doc("theme", "theme [green|amber|nord|solarized|dracula|crt]", "Show or switch the terminal colour theme.", CommandCategory.Fun, ["theme nord"]),
+        Doc("matrix", "matrix", "Start a character rain display.", CommandCategory.Fun),
+        Doc("achievement", "achievement", "Check discoveries in this session.", CommandCategory.Fun),
+        Doc("arcade", "arcade", "Play a terminal game.", CommandCategory.Fun),
         Doc("coffee", "coffee", "Compile a fresh terminal coffee.", CommandCategory.Fun),
         Doc("fortune", "fortune", "Print a short engineering fortune.", CommandCategory.Fun),
         Doc("cowsay", "cowsay [message]", "Ask a cow to say something with accessible ASCII art.", CommandCategory.Fun, ["cowsay ship it"]),
@@ -106,6 +119,7 @@ public static class CommandCatalog
             ["heatmap"] = "map",
             ["oss"] = "contributions",
             ["work"] = "experience",
+            ["top"] = "dashboard",
             ["cls"] = "clear"
         };
 
