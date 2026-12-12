@@ -9,12 +9,16 @@
     <base href="/" />
     <link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]" />
     <link rel="alternate icon" type="image/x-icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Tom Biddulph" />
+    <link rel="apple-touch-icon" sizes="180x180" href="@Assets["icons/icon-180.png"]" />
     <meta name="twitter:card" content="summary_large_image" />
     <script>try{document.documentElement.dataset.terminalTheme=localStorage.getItem("blazorterm-theme")||""}catch{}try{if(location.pathname==="/"&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&sessionStorage.getItem("blazorterm-boot-seen")!=="true"){sessionStorage.setItem("blazorterm-boot-seen","true");document.documentElement.classList.add("terminal-boot-pending");addEventListener("DOMContentLoaded",()=>setTimeout(()=>document.documentElement.classList.remove("terminal-boot-pending"),4000),{once:true})}}catch{}</script>
     <ResourcePreloader />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["BlazorTerm.styles.css"]" />
+    <link rel="stylesheet" href="@Assets["workstation.css"]" />
     <ImportMap />
     <script type="application/ld+json">@((MarkupString)PersonJsonLd)</script>
     <HeadOutlet />
@@ -27,6 +31,9 @@
     </noscript>
     <ReconnectModal />
     <script src="@Assets["terminal.js"]"></script>
+    <script src="@Assets["workspace.js"]"></script>
+    <script src="@Assets["assist.js"]"></script>
+    <script src="@Assets["pwa.js"]"></script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script type="module" src="@Assets["activity-map.js"]"></script>
 </body>

@@ -1,0 +1,81 @@
+@inject IJSRuntime JS
+
+<section class="welcome-banner" aria-label="Welcome">
+    <pre class="welcome-mark" aria-hidden="true">@WelcomeMark</pre>
+    <div class="welcome-content">
+        <p class="welcome-greeting">
+            <span class="welcome-slot">@Greeting</span> — I'm
+            <strong>@TerminalContent.DisplayName</strong>,
+            <span class="welcome-role">@TerminalContent.Profile.Role / C# + Backend</span>.
+        </p>
+        <nav class="welcome-shortcuts" aria-label="Quick shortcuts">
+            @foreach (var shortcut in Shortcuts)
+            {
+                <button type="button" @onclick="() => TriggerAsync(shortcut.Command)">@shortcut.Label</button>
+            }
+        </nav>
+        <p class="welcome-links">
+            Launch the <button type="button" class="inline-command" @onclick="() => TriggerAsync(ActivityMapCommand)">activity map</button>,
+            view the <a href="/resume">plain resume</a>, or find me on
+            <a href="@TerminalContent.GitHubUrl" target="_blank" rel="noopener noreferrer">GitHub</a> and
+            <a href="@TerminalContent.LinkedInUrl" target="_blank" rel="noopener noreferrer">LinkedIn</a>.
+        </p>
+    </div>
+</section>
+
+@code {
+    private const string ActivityMapCommand = "map";
+
+    private static readonly (string Label, string Command)[] Shortcuts =
+    [
+        ("help", "help"),
+        ("infra", "infra"),
+        ("dashboard", "dashboard"),
+        ("demo", "demo")
+    ];
+
+    [Parameter]
+    public EventCallback<string> Run { get; set; }
+
+    private string Greeting = "Hello";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        int hour;
+        try { hour = await JS.InvokeAsync<int>("terminalUi.localHour"); }
+        catch (JSDisconnectedException) { return; }
+        catch (TaskCanceledException) { return; }
+        Greeting = hour switch
+        {
+            < 12 => "Good morning",
+            < 18 => "Good afternoon",
+            _ => "Good evening"
+        };
+        StateHasChanged();
+    }
+
+    private static readonly string WelcomeMark = BuildWelcomeMark();
+
+    private Task TriggerAsync(string command) => Run.InvokeAsync(command);
+
+    private static string BuildWelcomeMark()
+    {
+        var lines = new[]
+        {
+            $"{TerminalContent.Owner}@{TerminalContent.Host} ~",
+            TerminalContent.DisplayName,
+            TerminalContent.Profile.Role,
+            "C# / .NET / backend systems"
+        };
+
+        var width = lines.Max(line => line.Length);
+        var border = "+" + new string('-', width + 2) + "+";
+        var builder = new System.Text.StringBuilder();
+        builder.AppendLine(border);
+        foreach (var line in lines)
+            builder.AppendLine("| " + line.PadRight(width) + " |");
+        builder.Append(border);
+        return builder.ToString();
+    }
+}

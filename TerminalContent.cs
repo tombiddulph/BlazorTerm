@@ -114,7 +114,7 @@ public static class TerminalContent
     public static readonly HostingProfile Hosting = new(
         "This site is self-hosted on a Talos Linux Kubernetes cluster running across my Proxmox homelab.",
         ["GitHub Actions", "GitHub Container Registry", "Talos Kubernetes on Proxmox", "Cloudflare Tunnel + DNS + TLS", "terminal.tommyb.dev"],
-        "The application runs as a non-root .NET 10 container with Kubernetes health probes, resource limits, and no inbound homelab ports exposed.");
+        $"The application runs as a non-root .NET {Environment.Version.Major} container with Kubernetes health probes, resource limits, and no inbound homelab ports exposed.");
 
     public static readonly ContactLink[] ContactLinks =
     [

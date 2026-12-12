@@ -1,0 +1,606 @@
+@using System.Globalization
+@using System.Text
+@implements IDisposable
+@inject ActivitySummary Activity
+
+@* An inline, responsive, interactive exploration surface rendered in place of a
+   discovery command's output. The parent supplies the active Mode, the session
+   command History, and a Run callback that dispatches command shortcuts back to
+   the shell. All content is sourced from TerminalContent and the published
+   activity map — no fabricated personal statistics. *@
+
+<div class="discovery-panel" data-mode="@ActiveMode">
+    <header class="discovery-header">
+        <div>
+            <p class="discovery-kicker">DISCOVERY / @ActiveMode.ToUpperInvariant()</p>
+            <h2 class="discovery-heading">@ModeTitle</h2>
+            <p class="discovery-sub">@ModeSubtitle</p>
+        </div>
+        <div class="discovery-actions" aria-label="Quick commands">
+            <button type="button" @onclick='() => Run.InvokeAsync("about")'>about</button>
+            <button type="button" @onclick='() => Run.InvokeAsync("projects")'>projects</button>
+            <button type="button" @onclick='() => Run.InvokeAsync("map")'>map</button>
+            <button type="button" @onclick='() => Run.InvokeAsync("contact")'>contact</button>
+        </div>
+    </header>
+
+    <nav class="discovery-tabs" role="tablist" aria-label="Discovery modes">
+        @foreach (var tab in Tabs)
+        {
+            <button type="button" role="tab"
+                    class="discovery-tab @(tab.Name == ActiveMode ? "is-active" : null)"
+                    aria-selected="@(tab.Name == ActiveMode ? "true" : "false")"
+                    @onclick="() => Run.InvokeAsync(tab.Name)">@tab.Label</button>
+        }
+    </nav>
+
+    <div class="discovery-content" role="tabpanel">
+        @switch (ActiveMode)
+        {
+            case "journey":
+                <section class="discovery-section">
+                    <p class="discovery-lede">@TerminalContent.DisplayName · @TerminalContent.Profile.Role · @TerminalContent.Profile.Location</p>
+                    <p>@TerminalContent.Profile.Summary</p>
+                    <p>@TerminalContent.Profile.About</p>
+                </section>
+                <section class="discovery-section">
+                    <h3 class="discovery-section-title">Milestones</h3>
+                    <ol class="discovery-timeline">
+                        @foreach (var item in TerminalContent.Timeline)
+                        {
+                            <li>
+                                <time datetime="@item.When.ToString("yyyy-MM-dd")">@item.When.Year</time>
+                                <div><strong>@item.Title</strong><span>@item.Detail</span></div>
+                            </li>
+                        }
+                    </ol>
+                </section>
+                <section class="discovery-section">
+                    <h3 class="discovery-section-title">Where to next</h3>
+                    <div class="discovery-chips">
+                        <button type="button" @onclick='() => Run.InvokeAsync("resume")'>resume</button>
+                        <button type="button" @onclick='() => Run.InvokeAsync("projects")'>projects</button>
+                        <button type="button" @onclick='() => Run.InvokeAsync("contributions")'>contributions</button>
+                        <button type="button" @onclick='() => Run.InvokeAsync("contact")'>contact</button>
+                    </div>
+                </section>
+                break;
+
+            case "now":
+                <section class="discovery-section">
+                    <p class="discovery-lede">@TerminalContent.Resume[0].Role at @TerminalContent.Resume[0].Company</p>
+                    <p>@TerminalContent.Profile.About</p>
+                </section>
+                <section class="discovery-section">
+                    <h3 class="discovery-section-title">Building</h3>
+                    <ul class="discovery-list">
+                        <li>Accessible financial products at @TerminalContent.Resume[0].Company</li>
+                        <li>Developer tooling and OpenTelemetry contributions</li>
+                        <li>Self-hosted services on the homelab</li>
+                    </ul>
+                </section>
+                <section class="discovery-section">
+                    <h3 class="discovery-section-title">Learning</h3>
+                    <ul class="discovery-list">
+                        <li>Source generation — <button type="button" class="discovery-inline" @onclick='() => Run.InvokeAsync("project property-resolvers")'>property-resolvers</button></li>
+                        <li>Distributed telemetry — <button type="button" class="discovery-inline" @onclick='() => Run.InvokeAsync("project otel-tracing-demo")'>otel-tracing-demo</button></li>
+                    </ul>
+                </section>
+                break;
+
+            case "uses":
+                <div class="discovery-grid">
+                    @foreach (var group in TerminalContent.Stack)
+                    {
+                        <section class="discovery-section">
+                            <h3 class="discovery-section-title">@group.Category</h3>
+                            <ul class="discovery-tags">
+                                @foreach (var technology in group.Technologies)
+                                {
+                                    <li>@technology</li>
+                                }
+                            </ul>
+                        </section>
+                    }
+                </div>
+                break;
+
+            case "homelab":
+                <section class="discovery-section">
+                    <p class="discovery-lede">@TerminalContent.Hosting.Summary</p>
+                </section>
+                <section class="discovery-section">
+                    <h3 class="discovery-section-title">Ship path</h3>
+                    <ol class="discovery-pipeline">
+                        @foreach (var step in TerminalContent.Hosting.Pipeline)
+                        {
+                            <li>@step</li>
+                        }
+                    </ol>
+                </section>
+                <section class="discovery-section">
+                    <h3 class="discovery-section-title">Runtime</h3>
+                    <p>@TerminalContent.Hosting.Runtime</p>
+                </section>
+                <section class="discovery-section">
+                    <div class="discovery-chips">
+                        <button type="button" @onclick='() => Run.InvokeAsync("hosting")'>hosting</button>
+                        <button type="button" @onclick='() => Run.InvokeAsync("infra")'>infra</button>
+                        <button type="button" @onclick='() => Run.InvokeAsync("telemetry")'>telemetry</button>
+                    </div>
+                </section>
+                break;
+
+            case "year":
+                <section class="discovery-section">
+                    <p class="discovery-lede">A year-by-year retrospective of the work on record.</p>
+                </section>
+                <section class="discovery-section">
+                    <h3 class="discovery-section-title">By year</h3>
+                    <ol class="discovery-timeline">
+                        @foreach (var item in TerminalContent.Timeline.Reverse())
+                        {
+                            <li>
+                                <time datetime="@item.When.ToString("yyyy-MM-dd")">@item.When.Year</time>
+                                <div><strong>@item.Title</strong><span>@item.Detail</span></div>
+                            </li>
+                        }
+                    </ol>
+                </section>
+                <section class="discovery-section">
+                    <h3 class="discovery-section-title">On record</h3>
+                    <p>@TerminalContent.Education.Length qualification, @TerminalContent.Contributions.Length public open-source contributions, @TerminalContent.Projects.Length projects, and every GPS activity on the <button type="button" class="discovery-inline" @onclick='() => Run.InvokeAsync("map")'>activity map</button>.</p>
+                </section>
+                break;
+
+            case "changelog":
+                <section class="discovery-section">
+                    <p class="discovery-lede">Revision <code>@BuildInformation.GitSha</code> · built @BuildInformation.BuildTimestamp</p>
+                    <p>@TerminalContent.Hosting.Summary</p>
+                </section>
+                <section class="discovery-section">
+                    <h3 class="discovery-section-title">Public changes</h3>
+                    <ul class="discovery-changelog">
+                        @foreach (var change in TerminalContent.Contributions)
+                        {
+                            <li>
+                                <span class="discovery-change-status @(change.Status == "MERGED" ? "is-merged" : null)">@change.Status</span>
+                                <div>
+                                    <strong>@change.Name</strong>
+                                    <p>@change.Description</p>
+                                    <a href="@change.Url" target="_blank" rel="noopener noreferrer">view pull request</a>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                </section>
+                <section class="discovery-section">
+                    <div class="discovery-chips">
+                        <button type="button" @onclick='() => Run.InvokeAsync("version")'>version</button>
+                        <button type="button" @onclick='() => Run.InvokeAsync("contributions")'>contributions</button>
+                    </div>
+                </section>
+                break;
+
+            case "stats":
+                <div class="discovery-grid">
+                    <section class="discovery-section">
+                        <h3 class="discovery-section-title">Career</h3>
+                        <dl class="discovery-statlist">
+                            <div><dt>Companies</dt><dd>@DistinctCompanies</dd></div>
+                            <div><dt>Active since</dt><dd>@FirstYear</dd></div>
+                            <div><dt>Current role</dt><dd>@TerminalContent.Resume[0].Role</dd></div>
+                        </dl>
+                    </section>
+                    <section class="discovery-section">
+                        <h3 class="discovery-section-title">Work</h3>
+                        <dl class="discovery-statlist">
+                            <div><dt>Projects</dt><dd>@TerminalContent.Projects.Length</dd></div>
+                            <div><dt>OSS merged</dt><dd>@MergedContributions</dd></div>
+                            <div><dt>Stack groups</dt><dd>@TerminalContent.Stack.Length</dd></div>
+                        </dl>
+                    </section>
+                </div>
+                <section class="discovery-section">
+                    <h3 class="discovery-section-title">Stack coverage</h3>
+                    <div class="discovery-bars">
+                        @foreach (var group in TerminalContent.Stack)
+                        {
+                            <div class="discovery-bar" aria-label="@group.Category: @group.Technologies.Length technologies">
+                                <span class="discovery-bar-label">@group.Category</span>
+                                <span class="discovery-bar-track"><span class="discovery-bar-fill" style="width:@((100.0 * group.Technologies.Length / MaxStackWidth).ToString("F2", CultureInfo.InvariantCulture))%"></span></span>
+                                <span class="discovery-bar-value">@group.Technologies.Length</span>
+                            </div>
+                        }
+                    </div>
+                </section>
+                <section class="discovery-section">
+                    <h3 class="discovery-section-title">Ground covered</h3>
+                    <p class="discovery-note">All-sports activity, aggregated from the published activity map.</p>
+                    <div class="discovery-bars">
+                        @foreach (var sport in ActivitySports)
+                        {
+                            <div class="discovery-bar" aria-label="@sport.Name: @sport.Count activities">
+                                <span class="discovery-bar-label">@sport.Name</span>
+                                <span class="discovery-bar-track"><span class="discovery-bar-fill" style="width:@((100.0 * sport.Count / MaxSportCount).ToString("F2", CultureInfo.InvariantCulture))%"></span></span>
+                                <span class="discovery-bar-value">@sport.Count</span>
+                            </div>
+                        }
+                    </div>
+                    <p class="discovery-note">@ActivityTotals — <button type="button" class="discovery-inline" @onclick='() => Run.InvokeAsync("map")'>open the map</button> or <button type="button" class="discovery-inline" @onclick='() => Run.InvokeAsync("rides")'>recent rides</button>.</p>
+                </section>
+                break;
+
+            case "matrix":
+                <section class="discovery-section discovery-matrix-section">
+                    <div class="matrix-stage" role="img" aria-label="A playful animation of falling digital characters.">
+                        @foreach (var column in MatrixColumns)
+                        {
+                            <span class="matrix-col" aria-hidden="true">
+                                <span class="matrix-stream" style="@column.Style">@column.Text</span>
+                            </span>
+                        }
+                    </div>
+                    <p class="discovery-note">Wake up, @TerminalContent.Owner…</p>
+                </section>
+                break;
+
+            case "achievement":
+                <section class="discovery-section">
+                    <p class="discovery-lede">@UnlockedCount of @Achievements.Count discoveries unlocked this session.</p>
+                </section>
+                <ul class="discovery-achievements" aria-label="Session discoveries">
+                    @foreach (var achievement in Achievements)
+                    {
+                        var unlocked = achievement.Unlocked(History);
+                        <li class="@(unlocked ? "is-unlocked" : "is-locked")">
+                            <span class="discovery-achievement-icon" aria-hidden="true">@(unlocked ? "★" : "○")</span>
+                            <div class="discovery-achievement-body">
+                                <strong>@(achievement.Secret && !unlocked ? "???" : achievement.Name)</strong>
+                                <span class="discovery-achievement-hint">@achievement.Hint</span>
+                            </div>
+                            @if (achievement.Secret && !unlocked)
+                            {
+                                <button type="button" class="discovery-achievement-action" @onclick='() => Run.InvokeAsync("theme crt")'>unlock ?</button>
+                            }
+                            else
+                            {
+                                <span class="discovery-achievement-state">@(unlocked ? "unlocked" : "locked")</span>
+                            }
+                        </li>
+                    }
+                </ul>
+                <p class="discovery-note">Some discoveries need a command that is not on the list. Keep exploring.</p>
+                break;
+
+            case "arcade":
+                <section class="discovery-section discovery-arcade">
+                    <div class="arcade-hud" aria-live="polite">
+                        <span>RELAY</span>
+                        <span>score <strong>@_score</strong></span>
+                        <span>lives <strong>@_lives</strong></span>
+                    </div>
+                    <pre class="arcade-screen" tabindex="0"
+                         role="application"
+                         aria-label="RELAY: move the router with the left and right arrow keys to catch falling packets."
+                         @onkeydown="HandleGameKey"
+                         @onkeydown:preventDefault="true">@RenderScreen()</pre>
+                    <div class="arcade-controls">
+                        <button type="button" aria-label="Move router left" @onclick="() => MoveRouter(-1)">&lt;</button>
+                        @if (_running)
+                        {
+                            <button type="button" @onclick="RestartGame">restart</button>
+                        }
+                        else
+                        {
+                            <button type="button" @onclick="StartGame">start</button>
+                        }
+                        <button type="button" aria-label="Move router right" @onclick="() => MoveRouter(1)">&gt;</button>
+                    </div>
+                    <p class="discovery-note" aria-live="polite">@_status · catch <code>@@</code> packets, miss three and the bus drops.</p>
+                </section>
+                break;
+
+            default:
+                <p class="discovery-lede">Choose a mode above to explore.</p>
+                break;
+        }
+    </div>
+
+    <footer class="discovery-footer">
+        <span>Try a discovery:</span>
+        @foreach (var hint in new[] { "now", "uses", "stats", "matrix", "arcade" })
+        {
+            <button type="button" @onclick="() => Run.InvokeAsync(hint)">@hint</button>
+        }
+    </footer>
+</div>
+
+@code {
+    private static readonly (string Name, string Label)[] Tabs =
+    [
+        ("journey", "Journey"),
+        ("now", "Now"),
+        ("uses", "Uses"),
+        ("homelab", "Homelab"),
+        ("year", "Year"),
+        ("changelog", "Changelog"),
+        ("stats", "Stats"),
+        ("matrix", "Matrix"),
+        ("achievement", "Achievements"),
+        ("arcade", "Arcade")
+    ];
+
+    private static readonly Dictionary<string, (string Title, string Subtitle)> ModeMeta = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["journey"] = ("The journey so far", "Career milestones from the first role to now."),
+        ["now"] = ("What I'm working on now", "Current role, focus and what I'm learning."),
+        ["uses"] = ("Tools of the trade", "The stack behind the work."),
+        ["homelab"] = ("Homelab & hosting", "How this site and my lab are run."),
+        ["year"] = ("Year in review", "A retrospective of the work on record."),
+        ["changelog"] = ("Changelog", "Recent changes to this portfolio."),
+        ["stats"] = ("Statistics", "Portfolio and activity at a glance."),
+        ["matrix"] = ("Matrix", "A little digital rain."),
+        ["achievement"] = ("Achievements", "Discoveries unlocked this session."),
+        ["arcade"] = ("Arcade", "An original terminal game.")
+    };
+
+    private ActivitySummary.Sport[] ActivitySports => Activity.Snapshot?.Sports ?? [];
+    private string ActivityTotals => Activity.Snapshot is { } totals
+        ? $"{totals.ActivityCount:N0} activities · {totals.DistanceKilometers:N0} km · {totals.ElevationMeters:N0} m elevation"
+        : "Activity summary unavailable";
+
+    [Parameter] public string Mode { get; set; } = "journey";
+    [Parameter] public List<string> History { get; set; } = [];
+    [Parameter] public EventCallback<string> Run { get; set; }
+
+    private string ActiveMode { get; set; } = "journey";
+
+    private string ModeTitle => ModeMeta.TryGetValue(ActiveMode, out var meta) ? meta.Title : "Discovery";
+    private string ModeSubtitle => ModeMeta.TryGetValue(ActiveMode, out var meta) ? meta.Subtitle : string.Empty;
+
+    private int DistinctCompanies => TerminalContent.Resume.Select(entry => entry.Company).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+    private int FirstYear => TerminalContent.Resume.Min(entry => entry.From.Year);
+    private int MergedContributions => TerminalContent.Contributions.Count(contribution => contribution.Status == "MERGED");
+    private int MaxStackWidth => Math.Max(1, TerminalContent.Stack.Max(group => group.Technologies.Length));
+    private int MaxSportCount => Math.Max(1, ActivitySports.Select(sport => sport.Count).DefaultIfEmpty().Max());
+
+    private IReadOnlyList<Achievement> Achievements { get; set; } = [];
+    private int UnlockedCount => Achievements.Count(achievement => achievement.Unlocked(History));
+
+    private readonly List<MatrixColumn> MatrixColumns = [];
+
+    private const int GridWidth = 22;
+    private const int GridHeight = 10;
+    private const int RouterWidth = 3;
+    private int _routerX;
+    private int _packetX;
+    private int _packetY;
+    private int _score;
+    private int _lives = 3;
+    private int _intervalMs = 160;
+    private bool _running;
+    private bool _disposed;
+    private string _status = "press start";
+    private System.Threading.Timer? _timer;
+
+    protected override void OnInitialized()
+    {
+        ActiveMode = Normalize(Mode);
+        Achievements = BuildAchievements();
+        GenerateMatrixColumns();
+
+        if (ActiveMode == "arcade")
+            StartGame();
+    }
+
+    protected override void OnParametersSet()
+    {
+        var next = Normalize(Mode);
+        if (next == ActiveMode)
+            return;
+
+        ActiveMode = next;
+        if (ActiveMode == "arcade")
+        {
+            if (!_running)
+                StartGame();
+        }
+        else
+        {
+            StopTimer();
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        StopTimer();
+    }
+
+    private static string Normalize(string mode)
+    {
+        var normalized = (mode ?? "journey").Trim().ToLowerInvariant();
+        return Tabs.Any(tab => tab.Name == normalized) ? normalized : "journey";
+    }
+
+    private List<Achievement> BuildAchievements()
+    {
+        bool HasCommand(string command) => History.Any(entry =>
+            entry.Trim().StartsWith(command, StringComparison.OrdinalIgnoreCase));
+
+        bool HasPiped() => History.Any(entry => entry.Contains('|'));
+
+        bool HasExact(string command) => History.Any(entry =>
+            entry.Trim().Equals(command, StringComparison.OrdinalIgnoreCase));
+
+        return
+        [
+            new("first-light", "First light", "Run help, neofetch or whoami.", false, _ => HasCommand("help") || HasCommand("neofetch") || HasCommand("whoami")),
+            new("recruiter", "Recruiter", "Run resume.", false, _ => HasCommand("resume")),
+            new("composer", "Composer", "Pipe one command into another.", false, _ => HasPiped()),
+            new("tracer", "Tracer", "Run trace on a command.", false, _ => HasCommand("trace")),
+            new("explorer", "Explorer", "Walk the virtual filesystem.", false, _ => HasCommand("tree") || HasCommand("ls") || HasCommand("cd") || HasCommand("pwd")),
+            new("contributor", "Open source", "Run contributions.", false, _ => HasCommand("contributions")),
+            new("map-reader", "Map reader", "Open the activity map.", false, _ => HasCommand("map")),
+            new("theme-explorer", "Theme explorer", "Switch the terminal theme.", false, _ => HasCommand("theme")),
+            new("crt", "CRT terminal", "There is a sixth theme.", true, _ => HasExact("theme crt"))
+        ];
+    }
+
+    private void GenerateMatrixColumns()
+    {
+        const string glyphs = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ#$%&*+=-/\\<>|:;^~";
+        const int columnCount = 20;
+        const int streamHeight = 20;
+
+        for (var i = 0; i < columnCount; i++)
+        {
+            var half = new char[streamHeight];
+            for (var j = 0; j < half.Length; j++)
+                half[j] = glyphs[Random.Shared.Next(glyphs.Length)];
+
+            var text = new string(half) + "\n" + new string(half);
+            var duration = Random.Shared.NextDouble() * 3 + 2.5;
+            var delay = Random.Shared.NextDouble() * 4;
+            var style = $"--dur:{duration.ToString("0.##", CultureInfo.InvariantCulture)}s;--delay:{delay.ToString("0.##", CultureInfo.InvariantCulture)}s";
+            MatrixColumns.Add(new MatrixColumn(text, style));
+        }
+    }
+
+    private void StartGame()
+    {
+        StopTimer();
+        _score = 0;
+        _lives = 3;
+        _intervalMs = 160;
+        _routerX = (GridWidth - RouterWidth) / 2;
+        _status = "routing";
+        _running = true;
+        SpawnPacket();
+        _timer = new System.Threading.Timer(_ => Tick(), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(_intervalMs));
+    }
+
+    private void RestartGame() => StartGame();
+
+    private void StopTimer()
+    {
+        _timer?.Dispose();
+        _timer = null;
+    }
+
+    private void SpawnPacket()
+    {
+        _packetX = Random.Shared.Next(GridWidth);
+        _packetY = 0;
+    }
+
+    private void Tick()
+    {
+        if (_disposed || !_running)
+            return;
+
+        try
+        {
+            _ = InvokeAsync(() =>
+            {
+                if (!_disposed)
+                    Advance();
+            });
+        }
+        catch
+        {
+            // The circuit may have torn down between ticks.
+        }
+    }
+
+    private void Advance()
+    {
+        if (!_running)
+            return;
+
+        if (++_packetY >= GridHeight - 1)
+        {
+            var centre = _routerX + RouterWidth / 2;
+            if (Math.Abs(_packetX - centre) <= RouterWidth / 2)
+            {
+                _score++;
+                _status = "routed +1";
+                _intervalMs = Math.Max(70, _intervalMs - 4);
+                ResetTimer();
+            }
+            else
+            {
+                _lives--;
+                _status = _lives <= 0 ? "game over — press restart" : "dropped −1";
+            }
+
+            if (_lives <= 0)
+            {
+                _running = false;
+                StopTimer();
+            }
+            else
+            {
+                SpawnPacket();
+            }
+        }
+
+        StateHasChanged();
+    }
+
+    private void ResetTimer()
+    {
+        StopTimer();
+        _timer = new System.Threading.Timer(_ => Tick(), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(_intervalMs));
+    }
+
+    private void MoveRouter(int delta)
+    {
+        _routerX = Math.Clamp(_routerX + delta, 0, GridWidth - RouterWidth);
+        StateHasChanged();
+    }
+
+    private void HandleGameKey(KeyboardEventArgs args)
+    {
+        switch (args.Key)
+        {
+            case "ArrowLeft":
+                MoveRouter(-1);
+                break;
+            case "ArrowRight":
+                MoveRouter(1);
+                break;
+            case " ":
+            case "Enter":
+                if (!_running)
+                    StartGame();
+                break;
+        }
+    }
+
+    private string RenderScreen()
+    {
+        var builder = new StringBuilder();
+        for (var y = 0; y < GridHeight; y++)
+        {
+            builder.Append('|');
+            for (var x = 0; x < GridWidth; x++)
+            {
+                var cell = ' ';
+                if (y == GridHeight - 1 && x >= _routerX && x < _routerX + RouterWidth)
+                    cell = x == _routerX + RouterWidth / 2 ? '=' : x < _routerX + RouterWidth / 2 ? '[' : ']';
+                else if (_running && y == _packetY && x == _packetX)
+                    cell = '@';
+                builder.Append(cell);
+            }
+            builder.Append("|\n");
+        }
+
+        builder.Append('+').Append(new string('-', GridWidth)).Append('+');
+        return builder.ToString();
+    }
+
+    private sealed record Achievement(string Id, string Name, string Hint, bool Secret, Func<List<string>, bool> Unlocked);
+    private sealed record MatrixColumn(string Text, string Style);
+}

@@ -3,32 +3,19 @@
 @inject NavigationManager Navigation
 @inject TerminalTelemetry Telemetry
 @inject IConfiguration Configuration
-@inject IKubernetesReader Kubernetes
+@inject IClusterSnapshotSource Snapshots
 @inject IStravaReader Strava
 @implements IDisposable
 
-<div class="terminal-console @Theme">
-        <header class="iterm-header">
-            <div class="traffic-lights" aria-hidden="true">
-                <span class="close"></span>
-                <span class="minimize"></span>
-                <span class="maximize"></span>
-            </div>
-            <div class="terminal-tab active">
-                <span class="tab-symbol">&gt;_</span>
-                <span>@TerminalContent.Owner@@@TerminalContent.Host: @CurrentPath</span>
-            </div>
-            <button class="new-tab" type="button" aria-label="New tab">+</button>
-            <div class="header-title">1. zsh</div>
-        </header>
+<div class="terminal-console @ConsoleTheme">
+        @WorkspaceHeader(CurrentPath)
 
         <div class="workspace">
-            <div class="terminal" id="terminal-output">
+            <div class="terminal" id="@OutputId">
                 <div class="terminal-log" role="log" aria-live="polite" aria-relevant="additions text">
                     <div class="session-intro">
                         <div class="login-line">Last login: @SessionStarted.ToString("ddd MMM dd HH:mm:ss") on ttys001</div>
-                        <div class="identity-line"><strong>@TerminalContent.DisplayName</strong><span>Senior Software Engineer / C# + Backend</span></div>
-                        <div class="intro-hint">Type <button class="inline-command" @onclick='() => RunShortcut("help")'>help</button> to explore, launch the <button class="inline-command" @onclick='() => RunShortcut("map")'>activity map</button>, view the <a href="/resume">plain resume</a>, or find me on <a href="@TerminalContent.GitHubUrl" target="_blank" rel="noopener noreferrer">GitHub</a> and <a href="@TerminalContent.LinkedInUrl" target="_blank" rel="noopener noreferrer">LinkedIn</a>.</div>
+                        <WelcomeBanner Run="RunShortcut" />
                     </div>
 
                     @foreach (var entry in Entries)
@@ -40,7 +27,22 @@
                             </div>
                             @foreach (var line in entry.Result.Lines)
                             {
-                                @if (line is RawLine { Kind: RawLineKind.Neofetch })
+                                @if (line is PanelLine panel && ReferenceEquals(entry, Entries[^1]))
+                                {
+                                    @if (panel.Mode is "infra" or "dashboard")
+                                    {
+                                        <InfrastructurePanel @key="entry" Mode="@panel.Mode" />
+                                    }
+                                    else if (panel.Project is not null)
+                                    {
+                                        <ProjectPlayground @key="entry" Project="@panel.Project" />
+                                    }
+                                    else
+                                    {
+                                        <DiscoveryPanel @key="entry" Mode="@panel.Mode" History="CommandHistory" Run="RunShortcut" />
+                                    }
+                                }
+                                else if (line is RawLine { Kind: RawLineKind.Neofetch })
                                 {
                                     <NeofetchOutput />
                                 }
@@ -124,9 +126,9 @@
                     }
                 </div>
 
-                <label class="prompt-row active-prompt" for="terminal-input">
+                <label class="prompt-row active-prompt" for="@InputId">
                     <Prompt Path="@CurrentPath" />
-                    <input id="terminal-input"
+                    <input id="@InputId"
                            class="command-input"
                            maxlength="@MaxCommandLength"
                            value="@Input"
@@ -149,6 +151,10 @@
                            aria-label="@(_vimMode ? "Vim command; type colon q exclamation mark to exit" : "Terminal command")" />
                     <span class="cursor" aria-hidden="true"></span>
                 </label>
+                @if (!_vimMode)
+                {
+                    <CommandAssist Input="@Input" History="CommandHistory" Run="RunShortcut" SetInput="SetAssistedInput" />
+                }
                 <nav class="command-chips" aria-label="Suggested terminal commands" hidden="@_vimMode">
                     @foreach (var command in SuggestedCommands)
                     {
@@ -159,14 +165,30 @@
         </div>
 
         <footer class="terminal-footer">
+            <span class="session-status">@(RendererInfo.IsInteractive ? "CONNECTED" : "CONNECTING")</span>
             <span><kbd>↑</kbd><kbd>↓</kbd> HISTORY</span>
             <span><kbd>TAB</kbd> COMPLETE</span>
-            <span><kbd>CTRL</kbd> + <kbd>L</kbd> CLEAR</span>
+            <span><kbd>CTRL</kbd> + <kbd>K</kbd> SEARCH</span>
+            @if (Entries.LastOrDefault() is { } last)
+            {
+                <span class="command-timing" title="Last command · server execution time">exit @last.Result.ExitCode · @last.ElapsedMs.ToString("0.0") ms</span>
+            }
             <a class="footer-resume" href="/resume">PLAIN RESUME</a>
             <span class="footer-location">@TerminalContent.Owner@@@TerminalContent.Host:@CurrentPath</span>
         </footer>
 </div>
 @code {
+    [Parameter] public int PaneId { get; set; }
+    [Parameter, EditorRequired] public RenderFragment<string> WorkspaceHeader { get; set; } = default!;
+    private string InputId => PaneId == 0 ? "terminal-input" : $"terminal-input-{PaneId}";
+    private string OutputId => PaneId == 0 ? "terminal-output" : $"terminal-output-{PaneId}";
+
+    private Task SetAssistedInput(string value)
+    {
+        Input = value;
+        return RequestFocus();
+    }
+
     private static readonly string[] SuggestedCommands = ["resume", "projects", "map", "stack", "contact", "telemetry"];
 
     private static readonly PipelineExecutor Pipeline = new();
@@ -186,7 +208,7 @@
     private bool _themeNeedsStorage;
     private string _vimMessage = "VIM - Vi IMproved";
 
-    private static readonly string[] Themes = ["green", "amber", "nord", "solarized", "dracula"];
+    private static readonly string[] Themes = ["green", "amber", "nord", "solarized", "dracula", "crt"];
 
     [PersistentState]
     public TerminalSession? PersistedSession { get; set; }
@@ -199,6 +221,7 @@
     private List<string> CommandHistory => Session.CommandHistory;
     private string Input { get => Session.Input; set => Session.Input = value[..Math.Min(value.Length, MaxCommandLength)]; }
     private string Theme { get => Session.Theme; set => Session.Theme = value; }
+    private string ConsoleTheme => Theme == "theme-crt" ? "theme-crt crt" : Theme;
     private string CurrentPath { get => Session.CurrentPath; set => Session.CurrentPath = value; }
     private DateTimeOffset SessionStarted => Session.Started;
     protected override async Task OnInitializedAsync()
@@ -210,34 +233,43 @@
             await ExecuteAsync("neofetch");
             await ExecuteAsync("whoami");
 
-            if (!string.IsNullOrWhiteSpace(RequestedCommand) && RequestedCommand.Length <= 100)
+            if (PaneId == 0 && !string.IsNullOrWhiteSpace(RequestedCommand) && RequestedCommand.Length <= 100)
                 await ExecuteAsync(RequestedCommand);
         }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        try
         {
-            var selectedTheme = await JS.InvokeAsync<string>("terminalUi.initializeTheme", Theme, _themeNeedsStorage);
-            _themeNeedsStorage = false;
-            if (!selectedTheme.Equals(Theme, StringComparison.Ordinal))
+            if (firstRender)
             {
-                Theme = selectedTheme;
-                StateHasChanged();
+                var selectedTheme = await JS.InvokeAsync<string>("terminalUi.initializeTheme", Theme, _themeNeedsStorage);
+                _themeNeedsStorage = false;
+                if (!selectedTheme.Equals(Theme, StringComparison.Ordinal))
+                {
+                    Theme = selectedTheme;
+                    StateHasChanged();
+                }
+            }
+            else if (_themeNeedsStorage)
+            {
+                _themeNeedsStorage = false;
+                await JS.InvokeVoidAsync("terminalUi.storeTheme", Theme);
+            }
+
+            if (_shouldFocus && !firstRender)
+            {
+                _shouldFocus = false;
+                await JS.InvokeVoidAsync("terminalUi.focusAndScroll", InputId, OutputId);
+            }
+            else if (firstRender)
+            {
+                _shouldFocus = false;
             }
         }
-        else if (_themeNeedsStorage)
-        {
-            _themeNeedsStorage = false;
-            await JS.InvokeVoidAsync("terminalUi.storeTheme", Theme);
-        }
-
-        if (_shouldFocus)
-        {
-            _shouldFocus = false;
-            await JS.InvokeVoidAsync("terminalUi.focusAndScroll", "terminal-input", "terminal-output");
-        }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
     }
 
     private void UpdateInput(ChangeEventArgs args)
@@ -261,7 +293,7 @@
         {
             Entries.Clear();
             Input = string.Empty;
-            await JS.InvokeVoidAsync("terminalUi.clear", "terminal-input");
+            await ClearBrowserInputAsync();
             await RequestFocus();
             return;
         }
@@ -291,8 +323,15 @@
     private async Task RunShortcut(string command)
     {
         await ExecuteAsync(command);
-        await JS.InvokeVoidAsync("terminalUi.clear", "terminal-input");
+        await ClearBrowserInputAsync();
         await RequestFocus();
+    }
+
+    private async Task ClearBrowserInputAsync()
+    {
+        try { await JS.InvokeVoidAsync("terminalUi.clear", InputId); }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
     }
 
     private Task RequestFocus()
@@ -358,6 +397,7 @@
             return;
         }
 
+        var started = Stopwatch.GetTimestamp();
         var result = await Pipeline.ExecuteAsync(
             segments,
             command => CommandCatalog.CommandNames.Contains(command, StringComparer.OrdinalIgnoreCase)
@@ -365,11 +405,13 @@
                 : null,
             _commandCancellation.Token);
 
+        if (segments.Length > 1 && result.Lines.Any(line => line is PanelLine))
+            result = result with { Lines = result.Lines.Select(line => line is PanelLine ? Line(line.DisplayText) : line).ToArray() };
         if (segments[0].Name != "clear")
-            AddTranscriptEntry(fullCommand, executionPath, result);
+            AddTranscriptEntry(fullCommand, executionPath, result, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
     }
 
-    private void AddTranscriptEntry(string command, string path, CommandResult result)
+    private void AddTranscriptEntry(string command, string path, CommandResult result, double elapsedMs = 0)
     {
         if (result.Lines.Count > MaxOutputLines)
         {
@@ -379,7 +421,7 @@
             };
         }
 
-        Entries.Add(new(command, path, result));
+        Entries.Add(new(command, path, result, elapsedMs));
         var lineCount = Entries.Sum(entry => entry.Result.Lines.Count);
         while (Entries.Count > MaxTranscriptEntries || lineCount > MaxTranscriptLines)
         {
@@ -403,7 +445,7 @@
             contentActivity?.SetTag("content.command", command);
             loadedResult = command switch
             {
-                "kubectl" => await KubectlLinesAsync(arguments, cancellationToken),
+                "kubectl" => KubectlLines(arguments),
                 "rides" => await Strava.GetRidesAsync(cancellationToken),
                 _ => new CommandResult(RunCommandLines(command, arguments))
             };
@@ -471,6 +513,14 @@
     {
         switch (command)
         {
+            case "demo":
+                var slug = arguments.FirstOrDefault() ?? "otel-tracing-demo";
+                var project = TerminalContent.Projects.FirstOrDefault(item => item.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase));
+                if (arguments.Length > 1 || project is null)
+                    return [Line("Usage: demo [project] — run projects for available names.", "error")];
+                return [new PanelLine(command, $"Project simulation: {project.Slug}", project.Slug)];
+            case "infra" or "dashboard" or "journey" or "now" or "uses" or "homelab" or "year" or "changelog" or "stats" or "matrix" or "achievement" or "arcade":
+                return [new PanelLine(command, $"{command}: {CommandCatalog.Find(command)!.Description}")];
             case "help":
                 return HelpLines(arguments);
             case "neofetch":
@@ -540,6 +590,8 @@
             case "cowsay":
                 return CowsayLines(arguments);
             case "sudo":
+                if (arguments is ["hire", "tom"])
+                    return ContactLines();
                 return new[] { Line("tom is not in the sudoers file. This incident will be reported.", "error") };
             case "vim":
                 return EnterVim(arguments);
@@ -553,12 +605,21 @@
         }
     }
 
-    private ValueTask<CommandResult> KubectlLinesAsync(string[] arguments, CancellationToken cancellationToken)
+    private CommandResult KubectlLines(string[] arguments)
     {
         if (arguments.Length != 2 || arguments[0] != "get" || arguments[1] is not ("pods" or "nodes" or "namespaces"))
-            return ValueTask.FromResult(new CommandResult(
-                [Line("kubectl: only 'get pods', 'get nodes', and 'get namespaces' are available", "error")], 2));
-        return Kubernetes.GetAsync(arguments[1], cancellationToken);
+            return new([Line("kubectl: only 'get pods', 'get nodes', and 'get namespaces' are available", "error")], 2);
+        if (Snapshots.Current is not { } snapshot)
+            return new([Line(string.IsNullOrWhiteSpace(Configuration["ClusterSnapshot:Url"])
+                ? "kubectl: live cluster view is disabled"
+                : "kubectl: cluster snapshot temporarily unavailable")], 1);
+        var summary = arguments[1] switch
+        {
+            "pods" => $"{snapshot.ReadyPods}/{snapshot.Pods} non-terminal pods ready",
+            "nodes" => $"{snapshot.ReadyNodes}/{snapshot.Nodes} nodes ready",
+            _ => $"{snapshot.ActiveNamespaces} active namespaces"
+        };
+        return new([Line(summary, "accent"), Line($"Aggregate snapshot · {snapshot.ObservedAt.UtcDateTime:u}", "muted")]);
     }
 
     private static IReadOnlyList<OutputLine> HelpLines(string[] arguments)
@@ -578,7 +639,7 @@
                 HelpLink($"help {category.Name}", category.Description, $"help {category.Name}")));
             index.Add(Line(string.Empty));
             index.Add(Line("POPULAR", "help-heading"));
-            foreach (var name in new[] { "tour", "resume", "projects", "map", "telemetry" })
+            foreach (var name in new[] { "tour", "resume", "projects", "demo", "infra", "dashboard", "map", "telemetry" })
                 index.Add(CatalogHelpLine(CommandCatalog.Find(name)!));
             return index;
         }
@@ -624,11 +685,15 @@
     private IReadOnlyList<OutputLine> ListDirectory(string[] arguments)
     {
         var longFormat = false;
+        var includeHidden = false;
         string? requested = null;
         foreach (var argument in arguments)
         {
-            if (argument == "-l")
-                longFormat = true;
+            if (argument is "-l" or "-a" or "-la" or "-al")
+            {
+                longFormat |= argument.Contains('l');
+                includeHidden |= argument.Contains('a');
+            }
             else if (argument.StartsWith('-'))
                 return [Line($"ls: invalid option -- '{argument}'", "error")];
             else if (requested is null)
@@ -646,6 +711,7 @@
 
         var directory = (DirectoryNode)resolution.Node;
         return directory.Children
+            .Where(node => includeHidden || !node.Name.StartsWith('.'))
             .OrderByDescending(node => node is DirectoryNode)
             .ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase)
             .Select(node => FileSystemLink(node, ChildPath(resolution.Path, node.Name), longFormat))
@@ -688,6 +754,7 @@
     private static void AddTreeChildren(DirectoryNode directory, string prefix, ICollection<OutputLine> lines)
     {
         var children = directory.Children
+            .Where(node => !node.Name.StartsWith('.'))
             .OrderByDescending(node => node is DirectoryNode)
             .ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -706,7 +773,7 @@
         : 0;
 
     private static int CountFiles(FsNode node) => node is DirectoryNode directory
-        ? directory.Children.Sum(CountFiles)
+        ? directory.Children.Where(child => !child.Name.StartsWith('.')).Sum(CountFiles)
         : 1;
 
     private static OutputLine FileSystemLink(FsNode node, string path, bool longFormat)
@@ -985,7 +1052,7 @@
         if (project is null)
             return [Line("project: '" + string.Join(' ', arguments) + "' not found", "error"), Link("available projects", "projects")];
 
-        return TerminalFormatter.ProjectDetail(project);
+        return [.. TerminalFormatter.ProjectDetail(project), Link($"Try the simulation: demo {project.Slug}", $"demo {project.Slug}")];
     }
 
     private static IReadOnlyList<OutputLine> ContributionLines()
@@ -1038,8 +1105,8 @@
     {
         return
         [
-            Line("      ( ("),
-            Line("       ) )"),
+            Line("      ( (", "coffee-steam"),
+            Line("       ) )", "coffee-steam"),
             Line("    ........"),
             Line("    |      |]"),
             Line("    \\      /"),
@@ -1175,7 +1242,7 @@
         _commandCancellation.Dispose();
     }
 
-    public sealed record HistoryEntry(string Command, string Path, CommandResult Result);
+    public sealed record HistoryEntry(string Command, string Path, CommandResult Result, double ElapsedMs = 0);
     public sealed class TerminalSession
     {
         public List<HistoryEntry> Entries { get; set; } = [];

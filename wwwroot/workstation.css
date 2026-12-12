@@ -1,0 +1,29 @@
+.terminal-footer .session-status {
+    white-space: nowrap;
+    color: var(--accent, inherit);
+}
+
+.session-status::before {
+    content: "● ";
+}
+
+@container (max-width: 820px) {
+    .terminal-footer .footer-location,
+    .terminal-footer .command-timing {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .coffee-steam {
+        animation: steam 1.6s ease-in-out 3 alternate;
+    }
+
+    .coffee-steam + .coffee-steam {
+        animation-delay: -800ms;
+    }
+}
+
+@keyframes steam {
+    to { transform: translate(.5ch, -.25em); opacity: .45; }
+}

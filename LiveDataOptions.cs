@@ -1,16 +1,5 @@
 namespace BlazorTerm;
 
-public sealed class KubernetesOptions
-{
-    public const string SectionName = "Kubernetes";
-    public bool Enabled { get; set; }
-    public string ApiServer { get; set; } = "https://kubernetes.default.svc";
-    public string TokenFile { get; set; } = "/var/run/secrets/kubernetes.io/serviceaccount/token";
-    public string CaFile { get; set; } = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt";
-    public int CacheSeconds { get; set; } = 45;
-    public int TimeoutSeconds { get; set; } = 5;
-}
-
 public sealed class StravaOptions
 {
     public const string SectionName = "Strava";

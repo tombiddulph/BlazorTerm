@@ -6,67 +6,61 @@ namespace BlazorTerm.Tests;
 public sealed class LiveDataReaderTests
 {
     [Fact]
-    public async Task Kubernetes_SanitizesSnapshotsAndCachesByResource()
+    public async Task Snapshot_RoundTripsOnlyAggregatesAndExpiresAtSourceTime()
     {
-        const string json = """
-            {"items":[{"metadata":{"name":"payments-prod-7f9c","uid":"raw-id","creationTimestamp":"2026-07-27T12:00:00Z","labels":{"host":"secret.internal"}},"status":{"phase":"Running","podIP":"10.0.0.2","containerStatuses":[{"name":"api","ready":true,"restartCount":3}]}}]}
-            """;
-        var handler = new FakeHandler(_ => Json(json));
-        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://kubernetes.test") };
-        using var reader = new KubernetesReader(
-            new KubernetesOptions { Enabled = true, CacheSeconds = 45 },
-            client,
-            _ => ValueTask.FromResult("service-account-token"));
-
-        var first = await reader.GetAsync("pods");
-        var second = await reader.GetAsync("pods");
-        var output = string.Join('\n', first.Lines.Select(line => line.ToPlainText()));
-
-        Assert.Equal(0, first.ExitCode);
-        Assert.Equal(first, second);
+        var clock = new TestClock();
+        var cache = new ClusterSnapshotCache(clock);
+        var snapshot = new ClusterSnapshot(clock.Now, 6, 5, 40, 38, 12, null, 60, [], new int?[24]);
+        var handler = new FakeHandler(_ => Json(System.Text.Json.JsonSerializer.Serialize(snapshot)));
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://publisher.test/snapshot") };
+        var result = await SnapshotRefreshService.ReadSnapshotAsync(client, default);
+        Assert.True(cache.TryUpdate(result));
+        Assert.Equal(5, cache.Current!.ReadyNodes);
+        Assert.Null(cache.Current.CpuPercent);
+        Assert.False(cache.TryUpdate(snapshot with { ReadyNodes = 7 }));
+        Assert.False(cache.TryUpdate(snapshot with { ObservedAt = clock.Now.AddMinutes(2) }));
+        Assert.False(cache.TryUpdate(snapshot with { CpuHistory = [80] }));
+        Assert.False(cache.TryUpdate(snapshot with { MemoryPercent = 101 }));
+        clock.Now = clock.Now.AddMinutes(3);
+        Assert.Null(cache.Current);
+        Assert.False(cache.TryUpdate(result));
         Assert.Equal(1, handler.RequestCount);
-        Assert.Contains("pod-01", output);
-        Assert.Contains("Running", output);
-        Assert.Contains("ready 1/1  restarts 3", output);
-        Assert.DoesNotContain("payments", output);
-        Assert.DoesNotContain("raw-id", output);
-        Assert.DoesNotContain("10.0.0.2", output);
-        Assert.DoesNotContain("secret.internal", output);
-        Assert.DoesNotContain("service-account-token", output);
+    }
+
+    private sealed class TestClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     [Theory]
-    [InlineData("secrets")]
-    [InlineData("deployments")]
-    public async Task Kubernetes_RejectsResourcesWithoutCallingTheApi(string resource)
+    [InlineData("{}")]
+    [InlineData("{\"metadata\":{\"hostname\":\"internal\"}}")]
+    public async Task Snapshot_RejectsMissingFieldsAndRawMetadata(string json)
     {
-        var handler = new FakeHandler(_ => throw new InvalidOperationException());
-        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://kubernetes.test") };
-        using var reader = new KubernetesReader(new KubernetesOptions { Enabled = true }, client, _ => ValueTask.FromResult("token"));
-
-        var result = await reader.GetAsync(resource);
-
-        Assert.Equal(2, result.ExitCode);
-        Assert.Contains("only 'get pods'", result.Lines[0].ToPlainText());
-        Assert.Equal(0, handler.RequestCount);
+        using var client = new HttpClient(new FakeHandler(_ => Json(json))) { BaseAddress = new Uri("http://publisher.test/snapshot") };
+        await Assert.ThrowsAsync<System.Text.Json.JsonException>(() => SnapshotRefreshService.ReadSnapshotAsync(client, default));
     }
 
     [Fact]
-    public async Task Kubernetes_FailsClosedWithoutLeakingServerErrors()
+    public async Task Snapshot_RejectsOversizedBodiesBeforeDeserialization()
+    {
+        using var client = new HttpClient(new FakeHandler(_ => Json(new string(' ', 9000) + "null")))
+        {
+            BaseAddress = new Uri("http://publisher.test/snapshot")
+        };
+        await Assert.ThrowsAnyAsync<HttpRequestException>(() => SnapshotRefreshService.ReadSnapshotAsync(client, default));
+    }
+
+    [Fact]
+    public async Task Snapshot_FailsClosedWithoutLeakingServerErrors()
     {
         var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)
         {
             Content = new StringContent("token=secret; host=node.internal")
         });
-        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://kubernetes.test") };
-        using var reader = new KubernetesReader(new KubernetesOptions { Enabled = true }, client, _ => ValueTask.FromResult("token"));
-
-        var result = await reader.GetAsync("nodes");
-        var output = string.Join('\n', result.Lines.Select(line => line.ToPlainText()));
-
-        Assert.Contains("temporarily unavailable", output);
-        Assert.DoesNotContain("secret", output);
-        Assert.DoesNotContain("node.internal", output);
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://publisher.test/snapshot") };
+        Assert.Null(await SnapshotRefreshService.ReadSnapshotAsync(client, default));
     }
 
     [Fact]

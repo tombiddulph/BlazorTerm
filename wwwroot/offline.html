@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#080b0a" />
+    <title>Offline | Tom Biddulph</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            --page-bg: #0d1211;
+            --terminal-bg: #080b0a;
+            --border: #28302c;
+            --fg: #c7cfca;
+            --fg-dim: #89938d;
+            --accent: #c3e88d;
+            --blue: #82aaff;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            padding: 1.5rem;
+            background: var(--page-bg);
+            color: var(--fg);
+            font: 1rem/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+        }
+
+        main {
+            width: min(38rem, 100%);
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            background: var(--terminal-bg);
+            box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.35);
+            overflow: hidden;
+        }
+
+        .titlebar {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            padding: 0.7rem 0.9rem;
+            border-bottom: 1px solid var(--border);
+            background: rgb(255 255 255 / 0.02);
+        }
+
+        .dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; }
+        .dot-red { background: #ff5f57; }
+        .dot-yellow { background: #febc2e; }
+        .dot-green { background: #28c840; }
+
+        .title {
+            margin-left: auto;
+            color: var(--fg-dim);
+            font-size: 0.75rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+
+        .content { padding: 1.5rem; }
+
+        .eyebrow {
+            margin: 0 0 0.4rem;
+            color: var(--accent);
+            font-size: 0.78rem;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+
+        h1 {
+            margin: 0 0 0.8rem;
+            color: #f1f5f2;
+            font-size: clamp(1.5rem, 6vw, 2rem);
+            line-height: 1.15;
+        }
+
+        p { margin: 0 0 1rem; }
+        .dim { color: var(--fg-dim); }
+
+        .prompt { color: var(--accent); }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.65rem;
+            margin-top: 1.25rem;
+        }
+
+        a.button,
+        button.button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 2.5rem;
+            padding: 0.5rem 0.9rem;
+            border: 1px solid var(--border);
+            border-radius: 0.35rem;
+            background: transparent;
+            color: var(--blue);
+            font: inherit;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        a.button:hover,
+        button.button:hover {
+            border-color: var(--blue);
+            background: rgb(130 170 255 / 0.08);
+        }
+
+        a.button:focus-visible,
+        button.button:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        .status {
+            margin-top: 1.1rem;
+            color: var(--fg-dim);
+            font-size: 0.82rem;
+        }
+
+        .status::before {
+            content: "";
+            display: inline-block;
+            width: 0.5rem;
+            height: 0.5rem;
+            margin-right: 0.45rem;
+            border-radius: 50%;
+            background: #febc2e;
+            vertical-align: 0.05em;
+        }
+
+        body.is-online .status::before { background: #28c840; }
+    </style>
+</head>
+<body>
+    <main class="terminal-window">
+        <div class="titlebar" aria-hidden="true">
+            <span class="dot dot-red"></span>
+            <span class="dot dot-yellow"></span>
+            <span class="dot dot-green"></span>
+            <span class="title">tommyb.dev</span>
+        </div>
+        <div class="content">
+            <p class="eyebrow">Connection lost</p>
+            <h1><span class="prompt">$</span> offline</h1>
+            <p>
+                The interactive terminal needs a live connection. Cached copies of the
+                resume and project pages are still available.
+            </p>
+            <p class="dim">
+                Reconnect and reload to use the terminal, or open a saved page below.
+            </p>
+            <div class="actions">
+                <a class="button" href="/resume">Resume</a>
+                <a class="button" href="/projects">Projects</a>
+                <button class="button" type="button" id="retry">Retry connection</button>
+            </div>
+            <p class="status" id="status" aria-live="polite">Offline</p>
+        </div>
+    </main>
+
+    <script>
+        (function () {
+            var status = document.getElementById('status');
+            var retry = document.getElementById('retry');
+
+            function updateStatus() {
+                var online = navigator.onLine;
+                document.body.classList.toggle('is-online', online);
+                status.textContent = online
+                    ? 'Back online - reloading will reconnect the terminal.'
+                    : 'Offline - saved pages are shown from local cache.';
+            }
+
+            retry.addEventListener('click', function () {
+                if (navigator.onLine) {
+                    location.reload();
+                } else {
+                    updateStatus();
+                }
+            });
+
+            window.addEventListener('online', updateStatus);
+            window.addEventListener('offline', updateStatus);
+            updateStatus();
+        })();
+    </script>
+</body>
+</html>

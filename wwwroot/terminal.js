@@ -9,8 +9,9 @@ function syncInputWidth(input) {
 }
 
 window.terminalUi = {
+    localHour: () => new Date().getHours(),
     initializeTheme: function (currentTheme, preferCurrent) {
-        const validThemes = ["theme-green", "theme-amber", "theme-nord", "theme-solarized", "theme-dracula"];
+        const validThemes = ["theme-green", "theme-amber", "theme-nord", "theme-solarized", "theme-dracula", "theme-crt"];
         let selected = currentTheme;
         try {
             const stored = localStorage.getItem("blazorterm-theme");
@@ -38,7 +39,7 @@ window.terminalUi = {
     focusAndScroll: function (inputId, outputId) {
         const input = document.getElementById(inputId);
         const output = document.getElementById(outputId);
-        if (input) {
+        if (input && !input.closest(".workspace-pane:not(.is-active)")) {
             input.focus({ preventScroll: true });
         }
         if (output) output.scrollTop = output.scrollHeight;
@@ -99,7 +100,7 @@ function startTerminalBoot() {
 startTerminalBoot();
 
 document.addEventListener("keydown", function (event) {
-    if (!event.target || event.target.id !== "terminal-input") return;
+    if (!event.target?.matches?.(".command-input")) return;
 
     if (event.key === "Tab") {
         event.preventDefault();
@@ -134,7 +135,7 @@ document.addEventListener("keydown", function (event) {
 });
 
 document.addEventListener("input", function (event) {
-    if (event.target && event.target.id === "terminal-input")
+    if (event.target?.matches?.(".command-input"))
         syncInputWidth(event.target);
 });
 
@@ -142,11 +143,11 @@ document.addEventListener("input", function (event) {
 // inside the user's gesture, not after a Blazor Server round trip.
 document.addEventListener("pointerdown", function (event) {
     if (!event.target.closest(".terminal-window") ||
-        event.target.closest("a, button, input, dialog")) {
+        event.target.closest("a, button, input, dialog, summary, select, textarea, [role=separator]")) {
         return;
     }
 
-    const input = document.getElementById("terminal-input");
+    const input = event.target.closest(".terminal-console")?.querySelector(".command-input");
     if (input) input.focus({ preventScroll: true });
 }, true);
 
@@ -159,7 +160,7 @@ function completeInput(input) {
     const lastSpace = Math.max(trimmedSegment.lastIndexOf(" "), trimmedSegment.lastIndexOf("\t"));
     const prefix = trimmedSegment.substring(lastSpace + 1);
     const command = trimmedSegment.split(/\s+/)[0].toLowerCase();
-    const projectCommand = command === "project" || command === "open";
+    const projectCommand = command === "project" || command === "open" || command === "demo";
     const pathCommand = command === "cat" || command === "ls" || command === "tree";
     let dataName;
     if (lastSpace === -1) {

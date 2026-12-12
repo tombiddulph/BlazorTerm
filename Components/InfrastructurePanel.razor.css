@@ -1,0 +1,341 @@
+.infra-panel {
+    background:
+        radial-gradient(circle at 85% 0%, rgba(var(--accent-rgb), 0.06), transparent 40%),
+        rgba(0, 0, 0, 0.16);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+    margin: 0.4rem 0 1rem 1rem;
+    max-width: 64rem;
+    padding: clamp(1rem, 2.5vw, 1.75rem);
+}
+
+.infra-header {
+    margin-bottom: 1.25rem;
+}
+
+.infra-kicker {
+    color: var(--fg-dim);
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    margin: 0 0 0.6rem;
+}
+
+.infra-title-row {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.5rem;
+    justify-content: space-between;
+}
+
+.infra-title {
+    color: var(--fg-bright);
+    font-size: 1.15rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin: 0;
+}
+
+.infra-live {
+    align-items: center;
+    color: var(--fg-dim);
+    display: inline-flex;
+    font-size: 0.72rem;
+    gap: 0.5rem;
+}
+
+.infra-stamp {
+    color: var(--fg-faint);
+    margin-left: 0.25rem;
+}
+
+.infra-subtitle {
+    color: var(--fg-dim);
+    line-height: 1.6;
+    margin: 0.75rem 0 0;
+    max-width: 52rem;
+}
+
+.infra-dot {
+    background: var(--fg-faint);
+    border-radius: 50%;
+    flex: 0 0 auto;
+    height: 0.55rem;
+    width: 0.55rem;
+}
+
+.infra-dot.is-ok {
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.55);
+    animation: infra-pulse 2.2s ease-in-out infinite;
+}
+
+.infra-dot.is-down {
+    background: #ff806d;
+    box-shadow: 0 0 8px rgba(255, 128, 109, 0.5);
+}
+
+/* ---- aggregate stats + telemetry ---- */
+
+.infra-stats,
+.infra-telemetry {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    margin-bottom: 1.25rem;
+}
+
+.infra-stat {
+    background: rgba(var(--accent-rgb), 0.04);
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+    padding: 0.75rem 0.9rem;
+}
+
+.infra-stat-label {
+    color: var(--fg-dim);
+    font-size: 0.66rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.infra-stat-value {
+    color: var(--fg-bright);
+    font-size: 1.25rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.infra-stat-note {
+    color: var(--fg-faint);
+    font-size: 0.66rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---- 24h utilisation charts ---- */
+
+.infra-charts {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    margin-bottom: 1.25rem;
+}
+
+.infra-chart {
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    padding: 0.75rem 0.9rem;
+}
+
+.infra-chart-head {
+    align-items: baseline;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+}
+
+.infra-chart-label {
+    color: var(--fg-dim);
+    font-size: 0.72rem;
+}
+
+.infra-chart-value {
+    color: var(--accent);
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+.infra-chart-canvas {
+    height: 4rem;
+    margin: 0 -0.15rem;
+}
+
+.infra-chart-svg {
+    display: block;
+    height: 100%;
+    width: 100%;
+}
+
+.infra-chart-baseline {
+    stroke: var(--border-subtle);
+    stroke-width: 1;
+}
+
+.infra-chart-bar {
+    fill: var(--accent);
+    opacity: 0.85;
+}
+
+.infra-chart-gap {
+    fill: var(--fg-faint);
+    opacity: 0.4;
+}
+
+.infra-chart-empty {
+    fill: var(--fg-faint);
+    font-size: 8px;
+}
+
+.infra-chart-axis {
+    color: var(--fg-faint);
+    display: flex;
+    font-size: 0.62rem;
+    justify-content: space-between;
+    margin-top: 0.25rem;
+}
+
+.infra-chart-foot {
+    color: var(--fg-faint);
+    display: block;
+    font-size: 0.62rem;
+    margin-top: 0.4rem;
+}
+
+/* ---- configured architecture (infra) ---- */
+
+.infra-topology {
+    border-top: 1px solid var(--border-subtle);
+    margin-top: 0.25rem;
+    padding-top: 0.75rem;
+}
+
+.infra-arch {
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+}
+
+.infra-arch summary {
+    align-items: center;
+    background: rgba(var(--accent-rgb), 0.03);
+    border-radius: 6px;
+    cursor: pointer;
+    display: flex;
+    gap: 0.6rem;
+    list-style: none;
+    min-height: 2.6rem;
+    padding: 0.5rem 0.9rem;
+    user-select: none;
+}
+
+.infra-arch summary::-webkit-details-marker {
+    display: none;
+}
+
+.infra-arch summary:hover,
+.infra-arch summary:focus-visible {
+    background: rgba(var(--accent-rgb), 0.07);
+    outline: none;
+}
+
+.infra-arch summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.infra-arch-dot {
+    background: var(--fg-faint);
+    border-radius: 50%;
+    flex: 0 0 auto;
+    height: 0.5rem;
+    width: 0.5rem;
+}
+
+.infra-arch-name {
+    color: var(--fg-bright);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.infra-arch-summary {
+    color: var(--fg-dim);
+    font-size: 0.72rem;
+    font-style: normal;
+    margin-left: auto;
+}
+
+.infra-arch-flow {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    list-style: none;
+    margin: 0.75rem 0 0;
+    padding: 0 0.9rem;
+}
+
+.infra-arch-node {
+    background: rgba(var(--accent-rgb), 0.05);
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 8.5rem;
+    padding: 0.5rem 0.7rem;
+}
+
+.infra-arch-node strong {
+    color: var(--fg-bright);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.infra-arch-node span {
+    color: var(--fg-faint);
+    font-size: 0.68rem;
+}
+
+.infra-arch-arrow {
+    color: var(--accent);
+    font-size: 0.9rem;
+}
+
+.infra-arch-note {
+    color: var(--fg-faint);
+    font-size: 0.72rem;
+    line-height: 1.6;
+    margin: 0.75rem 0 0;
+    padding: 0 0.9rem 0.75rem;
+}
+
+/* ---- motion + responsive ---- */
+
+@keyframes infra-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+}
+
+@media (max-width: 720px) {
+    .infra-panel {
+        margin-left: 0;
+    }
+
+    .infra-arch-flow {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .infra-arch-node {
+        width: 100%;
+    }
+
+    .infra-arch-arrow {
+        align-self: center;
+        transform: rotate(90deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .infra-dot.is-ok {
+        animation: none;
+    }
+}

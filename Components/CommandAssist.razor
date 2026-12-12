@@ -1,0 +1,111 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* Command palette (Ctrl+K), history search (Ctrl+R), inline ghost suggestions,
+   fuzzy completion with docs, and mobile accessory controls. All behaviour lives
+   in wwwroot/assist.js and is scoped to the closest .terminal-console so each
+   pane acts independently. This wrapper contributes no layout on fine pointers;
+   the popover and ghost are position:fixed overlays, and the accessory buttons
+   only render on coarse pointers. *@
+<div class="command-assist" @ref="_root" data-catalog="@CatalogJson" data-history="@HistoryJson">
+    <div class="assist-popover" aria-hidden="true">
+        <div class="assist-search-row">
+            <span class="assist-search-glyph" aria-hidden="true">❯</span>
+            <input class="assist-search"
+                   type="text"
+                   role="combobox"
+                   aria-expanded="false"
+                   aria-controls="@_listId"
+                   aria-activedescendant=""
+                   aria-autocomplete="list"
+                   placeholder="Search…"
+                   autocomplete="off"
+                   autocapitalize="off"
+                   spellcheck="false" />
+        </div>
+        <ul class="assist-list" id="@_listId" role="listbox" aria-label="Matching results"></ul>
+        <div class="assist-footer">
+            <span class="assist-count" role="status" aria-live="polite"></span>
+            <span class="assist-hint" aria-hidden="true">↑↓ navigate · Enter run · Tab fill · Esc close</span>
+        </div>
+    </div>
+
+    <span class="assist-ghost" aria-hidden="true"></span>
+
+    <div class="assist-accessories" aria-label="Command assistant controls">
+        <button type="button" class="assist-accessory" data-terminal-key="Tab" aria-label="Complete command">Tab</button>
+        <button type="button" class="assist-accessory" data-terminal-key="ArrowUp" aria-label="Previous command">↑</button>
+        <button type="button" class="assist-accessory" data-terminal-key="ArrowDown" aria-label="Next command">↓</button>
+        <button type="button" class="assist-accessory" data-terminal-key="l" aria-label="Clear terminal">Ctrl+L</button>
+        <button type="button" class="assist-accessory" data-assist-open="palette"
+                aria-label="Open command palette (Ctrl+K)" title="Command palette (Ctrl+K)">
+            <span class="assist-accessory-glyph" aria-hidden="true">⌘</span>
+            <span>Palette</span>
+        </button>
+        <button type="button" class="assist-accessory" data-assist-open="history"
+                aria-label="Search command history (Ctrl+R)" title="Search command history (Ctrl+R)">
+            <span class="assist-accessory-glyph" aria-hidden="true">↺</span>
+            <span>History</span>
+        </button>
+    </div>
+</div>
+
+@code {
+    private static int _instanceCounter;
+
+    [Parameter] public string Input { get; set; } = string.Empty;
+    [Parameter] public List<string> History { get; set; } = [];
+    [Parameter] public EventCallback<string> Run { get; set; }
+    [Parameter] public EventCallback<string> SetInput { get; set; }
+
+    private ElementReference _root;
+    private DotNetObjectReference<CommandAssist>? _reference;
+    private readonly string _listId = "assist-list-" + System.Threading.Interlocked.Increment(ref _instanceCounter);
+
+    // The full catalog is serialized once; assist.js reads it from the DOM to
+    // fuzzy-match commands and render name/synopsis/description docs client-side.
+    private static readonly string CatalogJson = System.Text.Json.JsonSerializer.Serialize(
+        CommandCatalog.Entries.Select(entry => new
+        {
+            name = entry.Name,
+            synopsis = entry.Synopsis,
+            description = entry.Description,
+            category = entry.Category.ToString().ToLowerInvariant()
+        }));
+
+    // History changes every command; re-serialized each render so the history
+    // popover always reflects the latest CommandHistory without a round trip.
+    private string HistoryJson => System.Text.Json.JsonSerializer.Serialize(History ?? []);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _reference = DotNetObjectReference.Create(this);
+            try { await JS.InvokeVoidAsync("assist.init", _root, _reference); }
+            catch (JSDisconnectedException) { }
+            catch (TaskCanceledException) { }
+        }
+    }
+
+    [JSInvokable("run")]
+    public Task RunAsync(string command) => Run.InvokeAsync(command);
+
+    [JSInvokable("setInput")]
+    public Task SetInputAsync(string value) => SetInput.InvokeAsync(value);
+
+    public async ValueTask DisposeAsync()
+    {
+        _reference?.Dispose();
+        _reference = null;
+        try
+        {
+            await JS.InvokeVoidAsync("assist.dispose", _root);
+        }
+        catch
+        {
+            // The circuit may already be gone. State is held in a WeakMap and
+            // component-scoped listeners, so nothing leaks either way.
+        }
+    }
+}

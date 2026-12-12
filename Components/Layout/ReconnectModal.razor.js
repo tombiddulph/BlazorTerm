@@ -7,6 +7,9 @@ retryButton.addEventListener("click", retry);
 resumeButton.addEventListener("click", resume);
 
 function handleStateChange(event) {
+    for (const indicator of document.querySelectorAll('.terminal-footer .session-status')) {
+        indicator.textContent = event.detail.state === 'hide' ? 'CONNECTED' : 'DISCONNECTED';
+    }
     if (event.detail.state === "show") {
         if (!modal.open) modal.showModal();
     } else if (event.detail.state === "hide") {

@@ -1,0 +1,277 @@
+@using System.Globalization
+@implements IDisposable
+@inject TerminalTelemetry Telemetry
+@inject IClusterSnapshotSource Snapshots
+
+<div class="infra-panel @(Mode == "dashboard" ? "infra-dashboard" : "infra-topology-mode")">
+    <header class="infra-header">
+        <p class="infra-kicker">@(Mode == "dashboard" ? "LIVE DASHBOARD / SYSTEM" : "LIVE INFRASTRUCTURE / CLUSTER")</p>
+        <div class="infra-title-row">
+            <h2 class="infra-title">@(Mode == "dashboard" ? "System health" : "Kubernetes overview")</h2>
+            <div class="infra-live" role="status" aria-live="polite">
+                <span class="infra-dot @LiveDotClass" aria-hidden="true"></span>
+                <span>@LiveLabel</span>
+                <span class="infra-stamp" aria-hidden="true">@ObservedTime</span>
+            </div>
+        </div>
+        <p class="infra-subtitle">@Subtitle</p>
+    </header>
+
+    <section class="infra-stats" aria-label="Observed cluster aggregates">
+        <div class="infra-stat">
+            <span class="infra-stat-label">Nodes</span>
+            <strong class="infra-stat-value">@NodeValue</strong>
+            <span class="infra-stat-note">@NodeNote</span>
+        </div>
+        <div class="infra-stat">
+            <span class="infra-stat-label">Pods</span>
+            <strong class="infra-stat-value">@PodValue</strong>
+            <span class="infra-stat-note">@PodNote</span>
+        </div>
+        <div class="infra-stat">
+            <span class="infra-stat-label">Namespaces</span>
+            <strong class="infra-stat-value">@NamespaceValue</strong>
+            <span class="infra-stat-note">active</span>
+        </div>
+        <div class="infra-stat">
+            <span class="infra-stat-label">CPU</span>
+            <strong class="infra-stat-value">@PercentValue(_snapshot?.CpuPercent)</strong>
+            <span class="infra-stat-note">cluster aggregate</span>
+        </div>
+        <div class="infra-stat">
+            <span class="infra-stat-label">Memory</span>
+            <strong class="infra-stat-value">@PercentValue(_snapshot?.MemoryPercent)</strong>
+            <span class="infra-stat-note">cluster aggregate</span>
+        </div>
+        <div class="infra-stat">
+            <span class="infra-stat-label">Observed</span>
+            <strong class="infra-stat-value">@ObservedDate</strong>
+            <span class="infra-stat-note">@ObservedRelative</span>
+        </div>
+    </section>
+
+    <section class="infra-charts" aria-label="24 hour utilisation">
+        <div class="infra-chart">
+            <div class="infra-chart-head">
+                <span class="infra-chart-label">CPU · 24h</span>
+                <strong class="infra-chart-value">@PercentValue(_snapshot?.CpuPercent)</strong>
+            </div>
+            <div class="infra-chart-canvas" role="img" aria-label="@ChartAria("CPU utilisation", _snapshot?.CpuPercent, CpuHistory)">
+                <svg class="infra-chart-svg" viewBox="0 0 240 64" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                    <line class="infra-chart-baseline" x1="0" y1="56" x2="240" y2="56"></line>
+                    @foreach (var bar in CpuBars)
+                    {
+                        <rect class="@(bar.IsGap ? "infra-chart-gap" : "infra-chart-bar")" x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height"></rect>
+                    }
+                </svg>
+            </div>
+            <div class="infra-chart-axis"><span>24h ago</span><span>now</span></div>
+            <span class="infra-chart-foot">@ChartFoot(CpuHistory)</span>
+        </div>
+
+        <div class="infra-chart">
+            <div class="infra-chart-head">
+                <span class="infra-chart-label">Memory · 24h</span>
+                <strong class="infra-chart-value">@PercentValue(_snapshot?.MemoryPercent)</strong>
+            </div>
+            <div class="infra-chart-canvas" role="img" aria-label="@ChartAria("Memory utilisation", _snapshot?.MemoryPercent, MemoryHistory)">
+                <svg class="infra-chart-svg" viewBox="0 0 240 64" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                    <line class="infra-chart-baseline" x1="0" y1="56" x2="240" y2="56"></line>
+                    @foreach (var bar in MemoryBars)
+                    {
+                        <rect class="@(bar.IsGap ? "infra-chart-gap" : "infra-chart-bar")" x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height"></rect>
+                    }
+                </svg>
+            </div>
+            <div class="infra-chart-axis"><span>24h ago</span><span>now</span></div>
+            <span class="infra-chart-foot">@ChartFoot(MemoryHistory)</span>
+        </div>
+    </section>
+
+    <section class="infra-telemetry" aria-label="Live application telemetry">
+        <div class="infra-stat">
+            <span class="infra-stat-label">Active sessions</span>
+            <strong class="infra-stat-value">@_telemetry.ActiveCircuits</strong>
+            <span class="infra-stat-note">application-wide</span>
+        </div>
+        <div class="infra-stat">
+            <span class="infra-stat-label">Uptime</span>
+            <strong class="infra-stat-value">@FormatUptime(_telemetry.Uptime)</strong>
+            <span class="infra-stat-note">since @StartedAtText</span>
+        </div>
+        <div class="infra-stat">
+            <span class="infra-stat-label">Last request</span>
+            <strong class="infra-stat-value">@RequestValue</strong>
+            <span class="infra-stat-note">application-wide</span>
+        </div>
+    </section>
+
+    @if (Mode == "infra")
+    {
+        <section class="infra-topology" aria-label="Configured architecture">
+            <details class="infra-arch">
+                <summary>
+                    <span class="infra-arch-dot" aria-hidden="true"></span>
+                    <span class="infra-arch-name">configured architecture</span>
+                    <em class="infra-arch-summary">static configuration · not observed</em>
+                </summary>
+                <ol class="infra-arch-flow">
+                    <li class="infra-arch-node"><strong>Cloudflare Tunnel</strong><span>edge ingress · TLS</span></li>
+                    <li class="infra-arch-arrow" aria-hidden="true">&#8594;</li>
+                    <li class="infra-arch-node"><strong>BlazorTerm</strong><span>this application</span></li>
+                    <li class="infra-arch-arrow" aria-hidden="true">&#8594;</li>
+                    <li class="infra-arch-node"><strong>Alloy</strong><span>OTel collector</span></li>
+                    <li class="infra-arch-arrow" aria-hidden="true">&#8594;</li>
+                    <li class="infra-arch-node"><strong>Tempo / Prometheus</strong><span>traces + metrics</span></li>
+                </ol>
+                <p class="infra-arch-note">BlazorTerm sends telemetry through Alloy. A separate internal publisher reads aggregate metrics from Prometheus and shares a snapshot with the terminal.</p>
+            </details>
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string Mode { get; set; } = "infra";
+
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(4);
+
+    private readonly CancellationTokenSource _cts = new();
+
+    private ClusterSnapshot? _snapshot;
+    private TerminalTelemetrySnapshot _telemetry = new(0, TimeSpan.Zero, 0);
+
+    private int?[] CpuHistory => _snapshot?.CpuHistory ?? Array.Empty<int?>();
+    private int?[] MemoryHistory => _snapshot?.MemoryHistory ?? Array.Empty<int?>();
+
+    private IReadOnlyList<ChartBar> CpuBars => ChartBars(CpuHistory);
+    private IReadOnlyList<ChartBar> MemoryBars => ChartBars(MemoryHistory);
+
+    private string LiveDotClass => _snapshot is null ? "is-down" : "is-ok";
+    private string LiveLabel => _snapshot is null ? "no fresh cluster snapshot" : "cluster snapshot observed";
+
+    private string ObservedTime => _snapshot is { } snap ? snap.ObservedAt.ToLocalTime().ToString("HH:mm:ss") : "—";
+    private string ObservedDate => _snapshot is { } snap ? snap.ObservedAt.UtcDateTime.ToString("HH:mm 'UTC'") : "—";
+    private string ObservedRelative => _snapshot is { } snap ? RelativeAge(snap.ObservedAt) : "unavailable";
+
+    private string NodeValue => _snapshot is { } s1 ? $"{s1.ReadyNodes}/{s1.Nodes}" : "—";
+    private string NodeNote => _snapshot is not null ? "ready / total" : "unavailable";
+    private string PodValue => _snapshot is { } s2 ? $"{s2.ReadyPods}/{s2.Pods}" : "—";
+    private string PodNote => _snapshot is not null ? "ready / non-terminal" : "unavailable";
+    private string NamespaceValue => _snapshot is { } s3 ? s3.ActiveNamespaces.ToString() : "—";
+
+    private string Subtitle => _snapshot is null
+        ? "Cluster data is unavailable. Application telemetry is shown below."
+        : "Cluster totals refresh every minute. Application telemetry refreshes every four seconds.";
+
+    private string StartedAtText => DateTimeOffset.Now.Subtract(_telemetry.Uptime).ToString("dd MMM HH:mm");
+    private string RequestValue => _telemetry.LastRequestMilliseconds <= 0 ? "—" : $"{_telemetry.LastRequestMilliseconds:F1} ms";
+
+    protected override void OnInitialized()
+    {
+        Refresh();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            _ = RunAsync(_cts.Token);
+    }
+
+    private async Task RunAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(PollInterval);
+        try
+        {
+            do
+            {
+                await timer.WaitForNextTickAsync(cancellationToken);
+                Refresh();
+                StateHasChanged();
+            } while (!cancellationToken.IsCancellationRequested);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private void Refresh()
+    {
+        _snapshot = Snapshots.Current;
+        _telemetry = Telemetry.Snapshot();
+    }
+
+    private static string PercentValue(int? value) => value.HasValue ? $"{value.Value}%" : "—";
+
+    private static string ChartFoot(IReadOnlyList<int?> samples)
+    {
+        var values = samples.Where(v => v.HasValue).Select(v => v!.Value).ToArray();
+        if (values.Length == 0)
+            return "no samples";
+        if (values.Length < 2)
+            return $"{values.Length} hourly sample";
+        return $"min {values.Min()}% · max {values.Max()}% · {values.Length} hourly samples";
+    }
+
+    private static string ChartAria(string metric, int? current, IReadOnlyList<int?> samples)
+    {
+        var currentText = current.HasValue ? $"{current.Value}%" : "unavailable";
+        return $"{metric}: current {currentText}, {samples.Count(v => v.HasValue)} of {samples.Count} hourly samples available";
+    }
+
+    private static IReadOnlyList<ChartBar> ChartBars(IReadOnlyList<int?> samples)
+    {
+        const double viewWidth = 240;
+        const double plotTop = 8;
+        const double plotBottom = 56;
+        const double plotHeight = plotBottom - plotTop;
+
+        if (samples.Count == 0)
+            return [];
+
+        var slot = viewWidth / samples.Count;
+        var barWidth = Math.Max(2.0, slot * 0.6);
+        var bars = new List<ChartBar>(samples.Count);
+        for (var index = 0; index < samples.Count; index++)
+        {
+            var x = index * slot + (slot - barWidth) / 2;
+            var value = samples[index];
+            if (!value.HasValue)
+            {
+                bars.Add(new ChartBar(F(x), F(plotBottom - 2), F(barWidth), "2", true));
+            }
+            else
+            {
+                var pct = Math.Clamp(value.Value, 0, 100) / 100.0;
+                var height = Math.Max(1.0, plotHeight * pct);
+                bars.Add(new ChartBar(F(x), F(plotBottom - height), F(barWidth), F(height), false));
+            }
+        }
+
+        return bars;
+    }
+
+    private static string F(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string RelativeAge(DateTimeOffset observed)
+    {
+        var age = DateTimeOffset.Now - observed;
+        if (age < TimeSpan.Zero)
+            age = TimeSpan.Zero;
+        return age.TotalMinutes < 1 ? "just now"
+            : age.TotalMinutes < 60 ? $"{(int)age.TotalMinutes}m ago"
+            : age.TotalHours < 24 ? $"{(int)age.TotalHours}h ago"
+            : $"{(int)age.TotalDays}d ago";
+    }
+
+    private static string FormatUptime(TimeSpan uptime) =>
+        uptime.TotalDays >= 1 ? $"{(int)uptime.TotalDays}d {uptime:hh\\:mm\\:ss}" : uptime.ToString("hh\\:mm\\:ss");
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private sealed record ChartBar(string X, string Y, string Width, string Height, bool IsGap);
+}

@@ -1,6 +1,6 @@
 # BlazorTerm
 
-An interactive, iTerm-inspired personal portfolio built with Blazor, .NET 10, and C# 14. The interface uses a Powerlevel10k-style prompt to present professional experience, projects, open-source contributions, and contact information as terminal commands.
+An interactive, iTerm-inspired personal portfolio built with Blazor and .NET 11. The interface uses a Powerlevel10k-style prompt to present professional experience, projects, open-source contributions, and contact information as terminal commands.
 
 ## Features
 
@@ -22,7 +22,7 @@ An interactive, iTerm-inspired personal portfolio built with Blazor, .NET 10, an
 - ANSI resume output for terminal HTTP clients and an `/llms.txt` endpoint
 - Live circuit, uptime, and request-latency telemetry in the terminal
 - Optional sanitized Kubernetes and Strava integrations with bounded caching and fail-closed output
-- Five persisted terminal themes, a tiny Vim mode, and accessible ASCII charts
+- Six persisted terminal themes, a tiny Vim mode, and accessible ASCII charts
 - CDN-ready cache policies for circuit-free portfolio routes
 - Host-aware static resume output for the `tommyb.dev` apex domain
 
@@ -45,9 +45,19 @@ github
 contact
 ```
 
+### Workstation
+
+Use `Ctrl+K` to find a command or `Ctrl+R` to search the current console's history. Try `demo otel-tracing-demo` for a simulated message flow, then `infra` or `dashboard` for real application measurements. `top` is an alias for `dashboard`. A new command folds the previous interactive result into a text summary. Use a split pane to keep a live view open alongside another command.
+
+`journey`, `now`, `uses`, `stats`, `year`, `homelab` and `changelog` explore the portfolio. Try `ls -a`, `arcade`, `matrix`, `achievement` or `theme crt` for extras.
+
+Use `Ctrl+Alt+T` to open a tab, `Ctrl+Alt+W` to close one, and `Ctrl+Alt+Left/Right` to switch. `Ctrl+\` splits the current tab; `Ctrl+Alt+P` toggles the resume/map preview. Layout is saved locally. Direct `?cmd=` links open in a single pane so the requested output is visible.
+
+The installable app offers offline reading of `/resume` and `/projects` after the service worker finishes installation. The terminal itself needs a live connection. Bump `CACHE_VERSION` in `wwwroot/sw.js` when changing bundled offline assets. See [the rollout plan](WORKSTATION-PLAN.md) for integration and release checks.
+
 ## Run Locally
 
-Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), then run:
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0), then run:
 
 ```shell
 dotnet run
@@ -82,7 +92,13 @@ fallback when the trusted proxy supplies the original scheme. Leave it unset
 for local HTTP. The app bounds terminal history and output, and older
 disconnected sessions may need to start a new circuit after reconnecting.
 
-Structured personal content, project details, and external links are defined in `TerminalContent.cs`. `TerminalFormatter.cs` renders that model for the shell, while the components under `Components/Portfolio` render the same content as semantic HTML. Terminal behavior is implemented in `Components/Pages/Home.razor`, with browser-side keyboard handling in `wwwroot/terminal.js`.
+### Optional cluster metrics
+
+The public terminal does not need Kubernetes credentials. In the web process, leave `MetricsPublisher__Enabled` off and set `ClusterSnapshot__Url` to the internal publisher's `/snapshot` URL. Without it the dashboard still shows application telemetry. Direct Kubernetes API access and the old `Kubernetes__Enabled` setting have been retired.
+
+Run the same image separately with `MetricsPublisher__Enabled=true` and `MetricsPublisher__PrometheusUrl` set to the internal Prometheus base URL. This mode serves only `/healthz` and `/snapshot`. The publisher collects every minute, the web service reads every 20 seconds, and both expire observations after three minutes. Keep the publisher internal and restrict network access as described in [the rollout plan](CLUSTER-METRICS-PLAN.md).
+
+Structured personal content, project details, and external links are defined in `TerminalContent.cs`. `TerminalFormatter.cs` renders that model for the shell, while the components under `Components/Portfolio` render the same content as semantic HTML. Terminal behavior is implemented in `Components/TerminalConsole.razor`, with browser-side keyboard handling in `wwwroot/terminal.js`.
 
 ## Inspiration
 

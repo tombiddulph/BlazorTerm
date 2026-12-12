@@ -150,6 +150,14 @@ public static class VirtualFileSystem
 
         return new("~",
         [
+            new FileNode(".backstage", () => new(
+            [
+                new TextLine("BACKSTAGE / one command, two views") { Style = "heading" },
+                new TextLine("The shell passes typed lines between commands. A project link has both a label and a target."),
+                new TextLine("grep searches the plain text, then sends the same link back with highlighted ranges."),
+                new LinkLine("Try it: projects | grep -i service", "projects | grep -i service", LinkKind.Command),
+                new LinkLine("See the execution spans: trace projects", "trace projects", LinkKind.Command)
+            ])),
             new FileNode("about.txt", () => new(TerminalFormatter.ReadFile("about.txt"))),
             new FileNode("resume.md", () => new(TerminalFormatter.Resume())),
             new FileNode("contact.txt", () => new(TerminalFormatter.Contact())),
